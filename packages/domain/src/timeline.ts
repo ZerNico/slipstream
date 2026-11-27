@@ -327,13 +327,16 @@ export const hoverAt = (data: TimelineData, fraction: number): HoverInfo => {
 };
 
 /**
- * A band's name on the timeline: the programme without the series prefix and the event suffix,
- * "Qualifying" for "Live F1: Qualifying - GP Katar". Titles without either stay whole.
+ * A band's name on the timeline: the programme without a leading "Live" and without the event
+ * suffix, "F1: Qualifying" for "Live F1: Qualifying - GP Katar". The series stays: it is what
+ * tells "F2: Training" from "F1: Sprint" next to it, while the event is the same all weekend.
+ * Titles without either stay whole.
  */
 export const bandTitle = (title: string): string => {
-  const afterPrefix = title.includes(": ") ? title.slice(title.indexOf(": ") + 2) : title;
-  const dash = afterPrefix.lastIndexOf(" - ");
-  return dash > 0 ? afterPrefix.slice(0, dash) : afterPrefix;
+  const live = /^live:?\s+(?=\S)/iu.exec(title);
+  const rest = live === null ? title : title.slice(live[0].length);
+  const dash = rest.lastIndexOf(" - ");
+  return dash > 0 ? rest.slice(0, dash) : rest;
 };
 
 /** The timeline's bands: the channel's programmes inside the window, in order, named short. */

@@ -14,7 +14,7 @@ export type ControlsMode = "hidden" | "timeline" | "controls";
 /** Everything the controls overlay needs between key presses. Times are epoch ms. */
 export interface ControlsState {
   readonly mode: ControlsMode;
-  /** The "−32:00 behind live" pill shows until this time after a skip with hidden controls. */
+  /** The "32:00 behind live" pill shows until this time after a skip with hidden controls. */
   readonly pillUntil: number | undefined;
   /** The controls hide by themselves at this time unless a key arrives. */
   readonly hideAt: number | undefined;

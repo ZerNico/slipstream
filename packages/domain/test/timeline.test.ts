@@ -314,11 +314,15 @@ const programme = (channelId: ChannelId, from: number, to: number, title: string
 describe("bands", () => {
   const f1 = ChannelId.make("sky-sport-f1");
   const zdf = ChannelId.make("zdf");
-  it("names bands without the series prefix and the event", () => {
-    expect(bandTitle("Live F1: Qualifying - GP Katar")).toBe("Qualifying");
+  it("names bands with their series, without a leading Live and the event", () => {
+    expect(bandTitle("Live F1: Qualifying - GP Katar")).toBe("F1: Qualifying");
+    expect(bandTitle("Live F2: Training - GP Katar")).toBe("F2: Training");
     expect(bandTitle("F1: Pressekonferenz Qualifying - GP Katar")).toBe(
-      "Pressekonferenz Qualifying",
+      "F1: Pressekonferenz Qualifying",
     );
+    expect(bandTitle("Live NHL: Kings @ Ducks")).toBe("NHL: Kings @ Ducks");
+    expect(bandTitle("Liverpool - Arsenal: Highlights")).toBe("Liverpool");
+    expect(bandTitle("Live")).toBe("Live");
     expect(bandTitle("Tagesschau")).toBe("Tagesschau");
   });
 
@@ -333,8 +337,8 @@ describe("bands", () => {
     ];
     expect(bandsIn(programmes, f1, at(0), at(185))).toEqual([
       { start: at(-60), end: at(5), title: "Vorbericht" },
-      { start: at(5), end: at(125), title: "Qualifying" },
-      { start: at(125), end: at(185), title: "Pressekonferenz" },
+      { start: at(5), end: at(125), title: "F1: Qualifying" },
+      { start: at(125), end: at(185), title: "F1: Pressekonferenz" },
     ]);
     expect(bandsIn(programmes, zdf, at(100), at(185))).toEqual([]);
   });

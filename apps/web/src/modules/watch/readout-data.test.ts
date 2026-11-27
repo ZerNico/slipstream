@@ -38,9 +38,9 @@ describe("readout", () => {
       now,
     });
     expect(readout.kind).toBe("behind");
-    expect(readout.delta).toBe("−31:30");
+    expect(readout.delta).toBe("31:30");
     expect(readout.label).toBe("behind live");
-    expect(readout.sub.map((part) => part[0]?.text)).toEqual(["playing"]);
+    expect(readout.sub.map((part) => part[0]?.text)).toEqual(["aired at"]);
   });
 
   it("adds the speed and when you reach live above 1×, inside the window", () => {
@@ -51,7 +51,7 @@ describe("readout", () => {
       now,
       windowEnd: subject.window.end,
     });
-    expect(readout.sub.map((part) => part[0]?.text)).toEqual(["playing", "1.25×", "live at"]);
+    expect(readout.sub.map((part) => part[0]?.text)).toEqual(["aired at", "1.25×", "live at"]);
   });
 
   it("leaves out an ETA that falls after the window", () => {
@@ -112,11 +112,15 @@ describe("the choice dialog's header", () => {
 });
 
 describe("watch data", () => {
-  it("names bands without the series prefix and the event", () => {
-    expect(bandTitle("Live F1: Qualifying - GP Katar")).toBe("Qualifying");
+  it("names bands with their series, without a leading Live and the event", () => {
+    expect(bandTitle("Live F1: Qualifying - GP Katar")).toBe("F1: Qualifying");
+    expect(bandTitle("Live F2: Training - GP Katar")).toBe("F2: Training");
     expect(bandTitle("F1: Pressekonferenz Qualifying - GP Katar")).toBe(
-      "Pressekonferenz Qualifying",
+      "F1: Pressekonferenz Qualifying",
     );
+    expect(bandTitle("Live NHL: Kings @ Ducks")).toBe("NHL: Kings @ Ducks");
+    expect(bandTitle("Liverpool - Arsenal: Highlights")).toBe("Liverpool");
+    expect(bandTitle("Live")).toBe("Live");
     expect(bandTitle("Tagesschau")).toBe("Tagesschau");
   });
 

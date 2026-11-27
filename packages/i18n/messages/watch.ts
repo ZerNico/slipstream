@@ -39,7 +39,7 @@ export const watch = defineArea({
     // The read-out
     player_behind_live_label: "behind live",
     player_left_label: "left",
-    player_sub_playing: "playing",
+    player_sub_playing: "aired at",
     player_sub_live_at: "live at",
     player_sub_ends: (p: { clock: string }) => `ends ${p.clock}`,
     player_sub_gap: (p: { minutes: number }, f: F) => `contains a ${f.number(p.minutes)} min gap`,
@@ -120,7 +120,7 @@ export const watch = defineArea({
     player_record: "Record",
     player_play: "Play",
     player_pause: "Pause",
-    player_behind_live: (p: { seconds: number }, f: F) => `${f.behind(p.seconds)} behind live`,
+    player_behind_live: (p: { seconds: number }, f: F) => `${f.clock(p.seconds)} behind live`,
     player_skip_back: (p: { seconds: number }, f: F) =>
       f.plural(p.seconds, { one: "Back # second", other: "Back # seconds" }),
     player_skip_forward: (p: { seconds: number }, f: F) =>
@@ -158,9 +158,9 @@ export const watch = defineArea({
     player_badge_recording: "Aufnahme",
     player_badge_live: "Live",
     player_badge_incomplete: "Unvollständig",
-    player_behind_live_label: "hinter live",
+    player_behind_live_label: "hinter Live",
     player_left_label: "übrig",
-    player_sub_playing: "läuft",
+    player_sub_playing: "gesendet um",
     player_sub_live_at: "live um",
     player_sub_ends: (p) => `endet ${p.clock}`,
     player_sub_gap: (p, f) => `enthält eine Lücke von ${f.number(p.minutes)}\u00A0Min.`,
@@ -237,7 +237,7 @@ export const watch = defineArea({
     player_record: "Aufnehmen",
     player_play: "Abspielen",
     player_pause: "Pause",
-    player_behind_live: (p, f) => `${f.behind(p.seconds)} hinter live`,
+    player_behind_live: (p, f) => `${f.clock(p.seconds)} hinter Live`,
     player_skip_back: (p, f) =>
       f.plural(p.seconds, { one: "# Sekunde zurück", other: "# Sekunden zurück" }),
     player_skip_forward: (p, f) =>

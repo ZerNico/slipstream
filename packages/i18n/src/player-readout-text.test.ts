@@ -56,12 +56,12 @@ describe("player read-out", () => {
       liveAt: five + 63 * MIN,
     });
     expect(readout.kind).toBe("behind");
-    expect(readout.delta).toBe("−31:30");
+    expect(readout.delta).toBe("31:30");
     expect(readout.label).toBe("behind live");
     expect(readout.sub[0]?.[1]).toEqual({ text: "17:00", strong: true });
     expect(readout.sub[1]?.[0]?.speed).toBe(true);
     // Region DE writes the speed with a decimal comma.
-    expect(readoutLine(readout)).toBe("playing 17:00 · 1,5× · live at 18:03");
+    expect(readoutLine(readout)).toBe("aired at 17:00 · 1,5× · live at 18:03");
   });
 
   it("is only the LIVE pill at live", () => {

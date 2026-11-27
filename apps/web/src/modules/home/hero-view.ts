@@ -12,7 +12,7 @@ import {
   type Programme,
   renderSegment,
 } from "@slipstream/domain";
-import { formatBehind, formatClock, formatPosition } from "~/i18n/formats.ts";
+import { formatClock, formatPosition } from "~/i18n/formats.ts";
 import { dayPill, m, pathLabels } from "@slipstream/i18n";
 import {
   programmeSpan,
@@ -46,7 +46,7 @@ const HALF_HOUR = 30 * MINUTE;
 /** The read line above the timeline, with the parts that are set in bold kept apart. */
 export type ReadLine =
   | { readonly kind: "text"; readonly text: string }
-  /** "You stopped at 18:11 · **−31:30** behind live". */
+  /** "You stopped at 18:11 · **31:30** behind live". */
   | { readonly kind: "behind"; readonly stoppedAt: number; readonly behind: string }
   /** "Nothing recording. Next at **19:25**, in **43 min**." */
   | { readonly kind: "next"; readonly at: number; readonly inText: string }
@@ -209,7 +209,7 @@ const recordingView = (entry: RecordingEntry, context: HeroContext): HeroView =>
     read:
       resumeAt === undefined
         ? { kind: "text", text: m.home_started_ago({ seconds: startedSeconds }) }
-        : { kind: "behind", stoppedAt: resumeAt, behind: formatBehind(now - resumeAt) },
+        : { kind: "behind", stoppedAt: resumeAt, behind: formatPosition(now - resumeAt) },
     timeline: recordingTimeline(entry, now, position),
     relative: false,
     actions,

@@ -105,9 +105,7 @@ describe("Timeline", () => {
     );
     const slider = host.querySelector<HTMLElement>('[role="slider"]');
     expect(slider?.getAttribute("aria-label")).toBe("Position in Qualifying");
-    expect(slider?.getAttribute("aria-valuetext")).toBe(
-      `18:10, ${String.fromCodePoint(0x2212)}31:30 behind live`,
-    );
+    expect(slider?.getAttribute("aria-valuetext")).toBe("18:10, 31:30 behind live");
     slider?.focus();
     await key("ArrowRight");
     expect(onSeek).toHaveBeenLastCalledWith((qualifying.playhead ?? 0) + 10_000);

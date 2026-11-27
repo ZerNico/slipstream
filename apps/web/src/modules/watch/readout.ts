@@ -1,11 +1,11 @@
 import { m } from "@slipstream/i18n";
-import { formatBehind, formatClock, formatPosition } from "~/i18n/formats.ts";
+import { formatClock, formatPosition } from "~/i18n/formats.ts";
 import type { PlayerPosition } from "./player-model.ts";
 import { endsAt } from "./speed.ts";
 import { liveEta } from "@slipstream/domain";
 
 /*
- * The read-out under the picture (SPEC §4 BehindReadout, §7.1): "−31:30 behind live" in amber,
+ * The read-out under the picture (SPEC §4 BehindReadout, §7.1): "31:30 behind live" in amber,
  * "● LIVE" in red, or "47:10 left" for a finished recording, and the
  * quiet line under it. Pure text, so the component only lays it out.
  */
@@ -22,7 +22,7 @@ export interface SubPart {
 export interface Readout {
   /** "behind" (amber delta), "live" (red LIVE pill) or "left" (finished, neutral delta). */
   readonly kind: "behind" | "live" | "left";
-  /** "−31:30" or "47:10"; empty at live (the LIVE pill draws itself). */
+  /** "31:30" or "47:10"; empty at live (the LIVE pill draws itself). */
   readonly delta: string;
   /** "behind live" or "left"; empty at live. */
   readonly label: string;
@@ -69,7 +69,7 @@ export const readoutFor = (input: {
       });
   return {
     kind: position.atLive ? "live" : "behind",
-    delta: position.atLive ? "" : formatBehind(position.behindMs),
+    delta: position.atLive ? "" : formatPosition(position.behindMs),
     label: position.atLive ? "" : m.player_behind_live_label(),
     // At live nothing more to say; behind, the broadcast time you are at, and the speed.
     sub: position.atLive

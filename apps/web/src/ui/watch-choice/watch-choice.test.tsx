@@ -69,12 +69,11 @@ describe("WatchChoice (SPEC §7.6)", () => {
     expect(
       options().map((option) => option.querySelector(".choice-option-label")?.textContent),
     ).toEqual(["Resume at 18:11", "Watch from start", "Watch live"]);
-    const minus = String.fromCodePoint(0x2212);
     expect(options()[0]?.querySelector(".choice-option-detail")?.textContent).toBe(
-      `Where you stopped · ${minus}31:00 behind live`,
+      "Where you stopped · 31:00 behind live",
     );
     expect(options()[1]?.querySelector(".choice-option-detail")?.textContent).toBe(
-      `From 17:55 · ${minus}47:00 behind live`,
+      "From 17:55 · 47:00 behind live",
     );
     expect(options()[0]?.hasAttribute("data-primary")).toBe(true);
   });

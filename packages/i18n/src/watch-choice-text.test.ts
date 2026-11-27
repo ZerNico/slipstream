@@ -10,7 +10,6 @@ afterEach(() => {
 });
 
 const nbsp = String.fromCodePoint(0xa0);
-const minus = String.fromCodePoint(0x2212);
 /** 17:55 to 19:10 in Berlin (UTC+1), a window of 1:15:00. */
 const windowStart = Date.UTC(2026, 10, 22, 16, 55);
 const windowEnd = Date.UTC(2026, 10, 22, 18, 10);
@@ -26,8 +25,8 @@ describe("watch choice words", () => {
     setTimeZone("Europe/Berlin");
     const now = resumeAt + 10 * 60_000;
     expect(texts({ windowStart, windowEnd, live: true, now, resumeAt })).toEqual([
-      { title: "Resume at 18:41", detail: `Where you stopped · ${minus}10:00 behind live` },
-      { title: "Watch from start", detail: `From 17:55 · ${minus}56:30 behind live` },
+      { title: "Resume at 18:41", detail: "Where you stopped · 10:00 behind live" },
+      { title: "Watch from start", detail: "From 17:55 · 56:30 behind live" },
       { title: "Watch live", detail: "Join now at 18:51" },
     ]);
   });

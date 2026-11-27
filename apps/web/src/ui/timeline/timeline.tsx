@@ -286,7 +286,7 @@ const tipText = (info: HoverInfo, relativeTo: number | undefined): string => {
   return parts.filter((part): part is string => part !== null).join(" · ");
 };
 
-/** The slider's value in words: "18:11, −31:30 behind live" or "Live, 18:42" (SPEC §10). */
+/** The slider's value in words: "18:11, 31:30 behind live" or "Live, 18:42" (SPEC §10). */
 const valueText = (data: TimelineData, relative: boolean): string => {
   const position = data.playhead ?? data.start;
   if (relative) {
@@ -302,7 +302,7 @@ const valueText = (data: TimelineData, relative: boolean): string => {
     ? formatClock(position)
     : m.timeline_value_behind({
         clock: formatClock(position),
-        behind: formatBehind(data.live - position),
+        behind: formatPosition(data.live - position),
       });
 };
 

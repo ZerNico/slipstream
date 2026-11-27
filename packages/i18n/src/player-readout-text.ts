@@ -1,7 +1,7 @@
 import { formatters, m } from "./runtime.ts";
 
 /*
- * The player's read-out (SPEC §4 BehindReadout, §7.1) for every client: "−31:30 behind live",
+ * The player's read-out (SPEC §4 BehindReadout, §7.1) for every client: "31:30 behind live",
  * the LIVE pill, or "47:10 left", and the quiet line under it. The caller works out the times
  * (`liveEta`, `playbackEndsAt`); this only words them.
  */
@@ -18,7 +18,7 @@ export interface ReadoutPiece {
 export interface PlayerReadout {
   /** "behind" (amber delta), "live" (red LIVE pill) or "left" (finished, neutral delta). */
   readonly kind: "behind" | "live" | "left";
-  /** "−31:30" or "47:10"; empty at live (the LIVE pill draws itself). */
+  /** "31:30" or "47:10", no minus ("behind live" says which way); empty at live. */
   readonly delta: string;
   /** "behind live" or "left"; empty at live. */
   readonly label: string;
@@ -76,7 +76,7 @@ export const playerReadout = (input: ReadoutInput): PlayerReadout => {
   if (input.atLive) return { kind: "live", delta: "", label: "", sub: [] };
   return {
     kind: "behind",
-    delta: f.behind(Math.max(0, input.behindMs) / 1000),
+    delta: f.clock(Math.max(0, input.behindMs) / 1000),
     label: m.player_behind_live_label(),
     // Behind: the broadcast time you are at, the speed, and when faster reaches live.
     sub: [

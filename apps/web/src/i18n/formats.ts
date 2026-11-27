@@ -31,7 +31,8 @@ export const formatBytes = (bytes: number): string => formatters().size(bytes);
 /** A position in a recording from milliseconds: "46:30", "1:15:00". */
 export const formatPosition = (ms: number): string => formatters().clock(Math.max(0, ms) / 1000);
 
-/** Distance behind live from milliseconds, with a true minus: "−31:30". */
+/** Distance behind live from milliseconds, with a true minus: "−31:30", for where no words
+ * say "behind live" (the timeline's tooltip). */
 export const formatBehind = (ms: number): string => formatters().behind(Math.max(0, ms) / 1000);
 
 /** Names joined the reader's way: "Zattoo-Proxy and IPTV Provider". */

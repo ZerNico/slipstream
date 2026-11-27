@@ -145,9 +145,7 @@ describe("messages with parameters", () => {
     expect(de.storage_meter({ usedBytes: 412e9, totalBytes: 2e12, bufferBytes: 6.1e9 })).toBe(
       `Aufnahmen belegen 412${nbsp}GB von 2,0${nbsp}TB. Pausieren und Zurückspulen belegt 6,1${nbsp}GB.`,
     );
-    expect(en.player_behind_live({ seconds: 1890 })).toBe(
-      `${String.fromCodePoint(0x2212)}31:30 behind live`,
-    );
+    expect(en.player_behind_live({ seconds: 1890 })).toBe("31:30 behind live");
   });
 
   it("takes no parameters for plain text", () => {

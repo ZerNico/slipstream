@@ -118,7 +118,7 @@ describe("playerBar for a recording", () => {
     expect(bar.data.end).toBe(at(17, 10));
     expect(bar.data.live).toBeUndefined();
     expect(bar.layout.bands.map((band) => band.title)).toEqual([
-      "Tage, die die Welt erschütterten",
+      "Doku: Tage, die die Welt erschütterten",
       "Life Below Zero",
     ]);
     const labels = barLabels(bar, false, 900, 12);
@@ -139,7 +139,7 @@ describe("playerBar for a recording", () => {
       at: 0,
     });
     expect(bar.layout.bands).toHaveLength(1);
-    expect(bar.layout.bands[0]?.title).toBe("Tage, die die Welt erschütterten");
+    expect(bar.layout.bands[0]?.title).toBe("Doku: Tage, die die Welt erschütterten");
     // The programme's start and end inside the extra time.
     expect(bar.layout.marks).toHaveLength(2);
   });
@@ -242,7 +242,7 @@ describe("readoutOf", () => {
       recording: undefined,
     });
     expect(readout?.kind).toBe("behind");
-    expect(readout?.delta).toBe("−31:30");
+    expect(readout?.delta).toBe("31:30");
     expect(
       readoutOf({
         finished: false,

@@ -38,7 +38,7 @@ const focusRing =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 /**
- * The read-out row (SPEC §7.1): the delta in a fixed 1 em box ("−31:30", or the pulsing LIVE
+ * The read-out row (SPEC §7.1): the delta in a fixed 1 em box ("31:30", or the pulsing LIVE
  * pill at live, so the row keeps its height), its label, the quiet line, and the one Go live
  * control, hidden by visibility at live so nothing moves. The row has one fixed height per
  * layout (the delta line, plus the quiet line outside short landscape) and is mounted from the
