@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { DateTime, Effect } from "effect";
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlaybackSession } from "@slipstream/api";
 import { MINUTE, PlaybackSessionId, RecordingId } from "@slipstream/domain";
@@ -161,14 +161,13 @@ const mount = async (ui: ReactNode, api: Api) => {
 /** Moves the fake clock on and lets React and the promises it started settle. */
 const advance = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
 
-/** One session answer: the playlist with token `t<token>`, expiring an hour from now. */
+/** One session answer: the playlist with token `t<token>`. */
 const answer = (token: number): PlaybackSession => ({
   id: PlaybackSessionId.make("session-1"),
   playlistUrl: `/hls/recordings/r1.m3u8?token=t${token}`,
-  expiresAt: DateTime.makeUnsafe(Date.now() + 60 * MINUTE),
 });
 
-/** A server whose sessions expire an hour after each answer, with a new token each time. */
+/** A server that answers every update with a new token, counting them. */
 const tokenServer = () => {
   const calls = { updates: 0 };
   // Only the three calls a session makes; the rest of the client is never reached.
@@ -198,31 +197,20 @@ const noApi: Api = {
   dispose: async () => {},
 };
 
-describe("playlist token renewal", () => {
+describe("playlist token", () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: Date.UTC(2026, 10, 23, 20) });
   });
 
-  it("renews five minutes before expiry, after every renewal, and stops on unmount", async () => {
+  it("is kept for as long as the session plays: nothing renews it on a timer", async () => {
     const { api, calls } = tokenServer();
     const view = await mount(<Session />, api);
     await advance(0);
     expect(view.text("url")).toBe("/hls/recordings/r1.m3u8?token=t0");
-
-    await advance(55 * MINUTE - 1000);
+    await advance(6 * 60 * MINUTE);
     expect(calls.updates).toBe(0);
-    await advance(1000);
-    expect(calls.updates).toBe(1);
-    expect(view.text("url")).toBe("/hls/recordings/r1.m3u8?token=t1");
-
-    // The renewed session expires an hour from its answer: the next renewal 55 min on.
-    await advance(55 * MINUTE);
-    expect(calls.updates).toBe(2);
-    expect(view.text("url")).toBe("/hls/recordings/r1.m3u8?token=t2");
-
+    expect(view.text("url")).toBe("/hls/recordings/r1.m3u8?token=t0");
     await view.unmount();
-    await advance(120 * MINUTE);
-    expect(calls.updates).toBe(2);
   });
 });
 

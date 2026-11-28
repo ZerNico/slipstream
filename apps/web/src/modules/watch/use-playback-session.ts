@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { DateTime, Effect } from "effect";
 import type {
   PlaybackSession,
@@ -7,12 +7,7 @@ import type {
   PlaybackSource,
   StreamLimitReason,
 } from "@slipstream/api";
-import {
-  type NetworkKind,
-  type QualityRequest,
-  renewalDelayMillis,
-  type SourceId,
-} from "@slipstream/domain";
+import type { NetworkKind, QualityRequest, SourceId } from "@slipstream/domain";
 import { useApi } from "~/api/hooks.ts";
 import { keys } from "~/api/queries.ts";
 import { browserCapabilities } from "./capabilities.ts";
@@ -37,9 +32,6 @@ type SessionResult = PlaybackSession | SessionRefusal;
 const isSession = (result: SessionResult | undefined): result is PlaybackSession =>
   result !== undefined && !("_tag" in result);
 
-/** A failed renewal tries again this often before the token runs out, then gives up. */
-const renewalAttempts = 3;
-
 const sourceKey = (source: PlaybackSource): string =>
   source._tag === "Live"
     ? `live:${source.channelId}`
@@ -61,12 +53,10 @@ export const networkKind = (): NetworkKind => {
  * {@link SessionRefusal}, not as an error. `update` tells the server about a new speed or quality (surround sound
  * turns stereo above 1×); its answer carries a new playlist URL.
  *
- * The playlist token is short-lived: five minutes before it expires (`renewalDelayMillis`) the
- * session renews itself with an empty update, and again after every renewal, so the player
- * swaps in the fresh URL and keeps playing. `renew` does the same on demand (the stream was
- * refused with 401/403). The timer stops on unmount and when the session changes. The session
- * ends on unmount so the server can stop any conversion it started. `attempt` opens a fresh
- * one (Try again).
+ * The playlist token lasts as long as the sign-in, so nothing renews it on a timer; `renew`
+ * asks the session for its playlist again on demand (the stream was refused with 401/403). The
+ * session ends on unmount so the server can stop any conversion it started. `attempt` opens a
+ * fresh one (Try again).
  */
 export function usePlaybackSession(
   source: PlaybackSource | undefined,
@@ -107,8 +97,7 @@ export function usePlaybackSession(
             ),
           ),
       ),
-    // A session is a server resource: never share, refetch or revive it. Its short-lived token
-    // is kept fresh by renewing the session (below), never by asking for another one.
+    // A session is a server resource: never share, refetch or revive it.
     staleTime: Infinity,
     gcTime: 0,
     retry: false,
@@ -148,44 +137,6 @@ export function usePlaybackSession(
       return undefined;
     }
   };
-  // The timer reads the latest `send`, so it never renews through a stale session.
-  const sendRef = useRef(send);
-  useEffect(() => {
-    sendRef.current = send;
-  });
-
-  // Renews before the token expires, and again from each answer's expiry. A failed renewal
-  // tries again (no sooner than the floor) a few times, then leaves it to the 401/403 path.
-  // A new expiry (any update's answer) or another session starts the timer afresh.
-  const expiresAt = session === undefined ? undefined : DateTime.toEpochMillis(session.expiresAt);
-  useEffect(() => {
-    if (id === undefined || expiresAt === undefined) return;
-    let alive = true;
-    let timer: number | undefined;
-    let failures = 0;
-    const schedule = (expiry: number) => {
-      timer = window.setTimeout(
-        () => {
-          void sendRef.current({}).then((next) => {
-            if (!alive) return;
-            if (next !== undefined) {
-              failures = 0;
-              schedule(DateTime.toEpochMillis(next.expiresAt));
-              return;
-            }
-            failures += 1;
-            if (failures < renewalAttempts) schedule(expiry);
-          });
-        },
-        renewalDelayMillis(expiry, Date.now()),
-      );
-    };
-    schedule(expiresAt);
-    return () => {
-      alive = false;
-      window.clearTimeout(timer);
-    };
-  }, [id, expiresAt]);
 
   return {
     query,

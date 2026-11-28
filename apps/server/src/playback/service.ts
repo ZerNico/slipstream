@@ -6,11 +6,12 @@
  * stored segments, the client's capabilities and the detected hardware, and runs it again when
  * the client updates the session (catch-up speed, quality, throughput).
  *
- * Playlist tokens are short-lived (`HLS_TOKEN_MILLIS`), bound to the sign-in that asked for them
- * and to a time window: a range opens exactly its range, a recording its retained range, live
- * the DVR window. Every update answers with a fresh playlist URL, so a client keeps a long
- * session going by updating it before `expiresAt`. Every playlist request checks again that the
- * sign-in still holds and its user still sees what plays (`admits`).
+ * Playlist tokens live as long as the sign-in that asked for them (no expiry of their own, as
+ * with Plex and Jellyfin): a range opens exactly its range, a recording its retained range as it
+ * is at each request, live the DVR window. Every playlist request checks again that the sign-in
+ * still holds and its user still sees what plays (`admits`). An update answers with a new
+ * playlist URL only because its delivery may have changed. Sessions nobody ended are forgotten
+ * once unused for {@link SESSION_IDLE_MILLIS}.
  *
  * A session whose plan converts the audio or the picture gets a playlist for its conversion
  * variant (`transcode/variant.ts`): its segments are converted one by one as players fetch them
@@ -94,7 +95,7 @@ import {
   retainedRange,
   retainedStartSql,
 } from "../recordings/store.ts";
-import { HLS_TOKEN_MILLIS, scopes } from "../hls/service.ts";
+import { scopes } from "../hls/service.ts";
 import { newId } from "../ids.ts";
 import { Recorder } from "../recorder/engine.ts";
 import { Settings } from "../settings/service.ts";
@@ -116,14 +117,18 @@ export type HlsTarget =
   | { readonly _tag: "Channel"; readonly channelId: string }
   | { readonly _tag: "Recording"; readonly recordingId: string };
 
+/** How long a session nobody ended is kept after it was last used. */
+export const SESSION_IDLE_MILLIS = 24 * 3_600_000;
+
 /** What a session was asked to do, kept so updates can decide again. */
 interface OpenSession {
   readonly userId: string;
   readonly request: PlaybackSessionRequest;
   readonly playlistUrl: string;
   readonly startAt: Instant | undefined;
-  readonly expiresAt: Instant;
   readonly createdAt: number;
+  /** When it was last created, updated or (live) fetched from, epoch ms. */
+  readonly seenAt: number;
   /** The device it plays on ("Kitchen Shield"); absent for browsers. */
   readonly deviceName: string | undefined;
   /** Where the client last asked from: home or away picks the household's default quality. */
@@ -498,7 +503,6 @@ const makePlayback = Effect.gen(function* () {
     playlistUrl: session.playlistUrl,
     ...(session.decision.plan === undefined ? {} : { plan: session.decision.plan }),
     ...(session.startAt === undefined ? {} : { startAt: session.startAt }),
-    expiresAt: session.expiresAt,
   });
 
   /**
@@ -671,56 +675,44 @@ const makePlayback = Effect.gen(function* () {
     client: PlaybackClient,
     floor: number | undefined,
     variant: string | undefined,
-  ) =>
-    Effect.gen(function* () {
-      const channelId = channelOf(source, stored);
-      const base = {
-        u: actor.id,
-        sid: client.sessionId,
-        ...(variant === undefined ? {} : { x: variant }),
-        ...(variant === undefined || channelId === undefined ? {} : { c: channelId }),
-        ...(variant === undefined ? {} : { k: sessionStream(sessionId) }),
-      };
-      const file = (id: string) =>
-        `${encodeURIComponent(id)}${variant === undefined ? "" : `/${variant}`}.m3u8`;
-      switch (source._tag) {
-        case "Live": {
-          const { token, exp } = yield* signing.signHls(
-            { ...base, s: scopes.live(source.channelId) },
-            HLS_TOKEN_MILLIS,
-          );
-          // The session id lets the HLS routes tell the recorder this viewer is still watching.
-          const path = `/hls/live/${file(source.channelId)}?session=${sessionId}&token=${token}`;
-          return { path, exp };
-        }
-        case "Recording": {
-          const range = stored === undefined ? undefined : retainedRange(stored);
-          const { token, exp } = yield* signing.signHls(
-            {
-              ...base,
-              s: scopes.recording(source.recordingId),
-              ...(range === undefined ? {} : { from: range.startMs, to: range.endMs }),
-            },
-            HLS_TOKEN_MILLIS,
-          );
-          const path = `/hls/recordings/${file(source.recordingId)}?token=${token}`;
-          return { path, exp };
-        }
-        case "Range": {
-          const from = DateTime.toEpochMillis(source.range.start);
-          const to = DateTime.toEpochMillis(source.range.end);
-          // The scope names the range asked for; the window it opens starts no earlier than
-          // the floor, which moves on while a long session renews its token.
-          const opens = Math.min(to, Math.max(from, floor ?? from));
-          const { token, exp } = yield* signing.signHls(
-            { ...base, s: scopes.range(source.channelId, from, to), from: opens, to },
-            HLS_TOKEN_MILLIS,
-          );
-          const path = `/hls/range/${file(source.channelId)}?from=${from}&to=${to}&token=${token}`;
-          return { path, exp };
-        }
+  ): string => {
+    const channelId = channelOf(source, stored);
+    const base = {
+      u: actor.id,
+      sid: client.sessionId,
+      ...(variant === undefined ? {} : { x: variant }),
+      ...(variant === undefined || channelId === undefined ? {} : { c: channelId }),
+      ...(variant === undefined ? {} : { k: sessionStream(sessionId) }),
+    };
+    const file = (id: string) =>
+      `${encodeURIComponent(id)}${variant === undefined ? "" : `/${variant}`}.m3u8`;
+    switch (source._tag) {
+      case "Live": {
+        const token = signing.signGrant({ ...base, s: scopes.live(source.channelId) });
+        // The session id lets the HLS routes tell the recorder this viewer is still watching.
+        return `/hls/live/${file(source.channelId)}?session=${sessionId}&token=${token}`;
       }
-    });
+      case "Recording": {
+        // No window: the playlist is the recording's retained range at each request.
+        const token = signing.signGrant({ ...base, s: scopes.recording(source.recordingId) });
+        return `/hls/recordings/${file(source.recordingId)}?token=${token}`;
+      }
+      case "Range": {
+        const from = DateTime.toEpochMillis(source.range.start);
+        const to = DateTime.toEpochMillis(source.range.end);
+        // The scope names the range asked for; the window it opens starts no earlier than
+        // the floor when the session began or was last updated.
+        const opens = Math.min(to, Math.max(from, floor ?? from));
+        const token = signing.signGrant({
+          ...base,
+          s: scopes.range(source.channelId, from, to),
+          from: opens,
+          to,
+        });
+        return `/hls/range/${file(source.channelId)}?from=${from}&to=${to}&token=${token}`;
+      }
+    }
+  };
 
   const createSession = Effect.fn("Playback.createSession")(function* (
     actor: User,
@@ -742,10 +734,10 @@ const makePlayback = Effect.gen(function* () {
       return yield* new Forbidden();
     }
     if (source._tag === "Range") yield* requireCaptured(source.channelId, source.range);
-    // Sessions nobody ended outlive their tokens only until the next one is created.
+    // Sessions nobody ended are kept for a while after their last use.
     yield* Ref.update(
       sessions,
-      (map) => new Map([...map].filter(([, open]) => DateTime.toEpochMillis(open.expiresAt) > now)),
+      (map) => new Map([...map].filter(([, open]) => now - open.seenAt < SESSION_IDLE_MILLIS)),
     );
     const id = newId();
     let startAt: number | undefined;
@@ -785,22 +777,14 @@ const makePlayback = Effect.gen(function* () {
       client.origin,
       yield* firstStreamInfo(source, holding),
     );
-    const { path, exp } = yield* playlistPath(
-      actor,
-      source,
-      stored,
-      id,
-      client,
-      floor,
-      decision.variant,
-    );
+    const path = playlistPath(actor, source, stored, id, client, floor, decision.variant);
     const session: OpenSession = {
       userId: actor.id,
       request,
       playlistUrl: link(path),
       startAt: startAt === undefined ? undefined : toInstant(startAt),
-      expiresAt: toInstant(exp),
       createdAt: now,
+      seenAt: now,
       deviceName: client.deviceName,
       origin: client.origin,
       decision,
@@ -828,6 +812,11 @@ const makePlayback = Effect.gen(function* () {
     Effect.gen(function* () {
       const session = (yield* Ref.get(sessions)).get(sessionId);
       if (session === undefined || session.userId !== userId) return;
+      const seenAt = yield* Clock.currentTimeMillis;
+      yield* Ref.update(sessions, (map) => {
+        const current = map.get(sessionId);
+        return current === undefined ? map : new Map(map).set(sessionId, { ...current, seenAt });
+      });
       const source = session.request.source;
       if (source._tag !== "Live") return;
       if (yield* recorder.touchLive(sessionId)) return;
@@ -835,8 +824,8 @@ const makePlayback = Effect.gen(function* () {
     });
 
   /**
-   * Applies an update and renews the session: access is checked again and the answer carries a
-   * new playlist URL with a fresh token (an empty update only renews).
+   * Applies an update: access is checked again and the answer carries the playlist URL of the
+   * delivery decided now (the same one when nothing about it changed).
    */
   const updateSession = (
     actor: User,
@@ -858,21 +847,13 @@ const makePlayback = Effect.gen(function* () {
         client.origin,
         yield* streamInfoFor(source),
       );
-      const { path, exp } = yield* playlistPath(
-        actor,
-        source,
-        stored,
-        sessionId,
-        client,
-        floor,
-        decision.variant,
-      );
+      const path = playlistPath(actor, source, stored, sessionId, client, floor, decision.variant);
       const next: OpenSession = {
         ...session,
         request,
         origin: client.origin,
         playlistUrl: link(path),
-        expiresAt: toInstant(exp),
+        seenAt: yield* Clock.currentTimeMillis,
         decision,
       };
       yield* Ref.update(sessions, (map) => new Map(map).set(sessionId, next));
@@ -908,11 +889,10 @@ const makePlayback = Effect.gen(function* () {
   const endSession = (actor: User, sessionId: string) =>
     Effect.flatMap(ownSession(actor, sessionId), (session) => close(sessionId, session));
 
-  /** Live sessions that have not expired, for the streams overview. */
+  /** Live sessions still kept, for the streams overview (it shows those the recorder holds). */
   const liveSessions = Effect.gen(function* () {
-    const now = yield* Clock.currentTimeMillis;
     return [...(yield* Ref.get(sessions))].flatMap(([id, open]): Array<LiveSession> =>
-      open.request.source._tag === "Live" && DateTime.toEpochMillis(open.expiresAt) > now
+      open.request.source._tag === "Live"
         ? [
             {
               id,

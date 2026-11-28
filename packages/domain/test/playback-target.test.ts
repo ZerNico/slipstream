@@ -1,7 +1,7 @@
 import { DateTime } from "effect";
 import { describe, expect, it } from "vitest";
 import { ChannelId, ProgrammeId, RecordingId } from "../src/ids.ts";
-import { playTargetFor, renewalDelayMillis, renewalFloorMillis } from "../src/playback.ts";
+import { playTargetFor } from "../src/playback.ts";
 import type { RecordingState } from "../src/recording.ts";
 import { MINUTE } from "../src/time.ts";
 
@@ -147,20 +147,5 @@ describe("playTargetFor, a channel picked", () => {
       _tag: "Live",
       channelId,
     });
-  });
-});
-
-describe("renewalDelayMillis", () => {
-  const now = Date.UTC(2026, 10, 23, 12, 0);
-
-  it("waits until five minutes before the session expires", () => {
-    expect(renewalDelayMillis(now + 60 * MINUTE, now)).toBe(55 * MINUTE);
-  });
-
-  it("renews after the floor when expiry is near, past or unknown", () => {
-    expect(renewalDelayMillis(now + 5 * MINUTE, now)).toBe(renewalFloorMillis);
-    expect(renewalDelayMillis(now + 5 * MINUTE + 1000, now)).toBe(renewalFloorMillis);
-    expect(renewalDelayMillis(now - MINUTE, now)).toBe(renewalFloorMillis);
-    expect(renewalDelayMillis(Number.NaN, now)).toBe(renewalFloorMillis);
   });
 });

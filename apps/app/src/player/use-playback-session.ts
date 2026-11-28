@@ -50,10 +50,10 @@ const unexpected: SessionState = { _tag: "Failed", failure: { _tag: "Other" } };
  * being created does not abort the request: the server may already hold a capture for it, so
  * the hook waits for the answer and ends that session.
  *
- * While the session plays, its signed playlist URL is renewed before it expires (`startRenewal`)
- * and the new URL replaces `session.uri`; the player keeps its position across the swap.
- * `recover` renews right away after the server refused the playlist or a segment (401/403),
- * once until `playing` reports playback works again. `update` reports a new speed;
+ * The signed playlist URL lasts as long as the sign-in, so it is never renewed on a timer.
+ * `recover` asks for it again after the server refused the playlist or a segment (401/403),
+ * once until `playing` reports playback works again, and the new URL replaces `session.uri`
+ * (the player keeps its position across the swap). `update` reports a new speed;
  * `changeQuality` asks for another quality on the same session and swaps in the playlist the
  * server answers with (the player keeps its position across the swap, as for a renewal). The
  * session starts with `quality`, read once. Pass a memoised `target`: a new object starts a new
@@ -86,10 +86,7 @@ export const usePlaybackSession = (
     const end = (id: ReadySession["id"]) => {
       runAction(apiActions.endPlayback(id)).catch(() => undefined);
     };
-    const playlist = (session: PlaybackSession) => ({
-      uri: resolveServerUrl(baseUrl, session.playlistUrl),
-      expiresAt: DateTime.toEpochMillis(session.expiresAt),
-    });
+    const playlist = (session: PlaybackSession) => resolveServerUrl(baseUrl, session.playlistUrl);
     currentNetwork()
       .then((network) =>
         runAction(
@@ -108,19 +105,17 @@ export const usePlaybackSession = (
         }
         started = session.id;
         current.current = session.id;
-        const first = playlist(session);
         setState({
           _tag: "Ready",
           session: {
             id: session.id,
-            uri: first.uri,
+            uri: playlist(session),
             startAt:
               session.startAt === undefined ? undefined : DateTime.toEpochMillis(session.startAt),
             plan: session.plan,
           },
         });
         running = startRenewal({
-          expiresAt: first.expiresAt,
           renew: () => runAction(apiActions.updatePlayback(session.id, {})).then(playlist),
           onRenewed: (uri) =>
             setState((previous) =>
@@ -148,9 +143,9 @@ export const usePlaybackSession = (
     (patch: PlaybackSessionUpdate) => {
       const id = current.current;
       if (id === undefined || baseUrl === undefined) return;
-      // Not fatal: the stream keeps playing as it was. A fresh token for the same playlist waits
-      // for the renewal timer (swapping would only interrupt playback); another playlist is
-      // another conversion (passthrough turns stereo while catching up) and swaps in now.
+      // Not fatal: the stream keeps playing as it was. The same playlist is not swapped in
+      // (that would only interrupt playback); another playlist is another conversion
+      // (passthrough turns stereo while catching up) and swaps in now.
       runAction(apiActions.updatePlayback(id, patch))
         .then((session) => {
           const uri = resolveServerUrl(baseUrl, session.playlistUrl);

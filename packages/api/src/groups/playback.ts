@@ -54,7 +54,8 @@ export type PlaybackSessionRequest = typeof PlaybackSessionRequest.Type;
 
 /**
  * Changes during a session: catch-up speed, a picked quality, a new throughput measurement.
- * Every update also renews the session's playlist token.
+ * The answer's playlist URL is the delivery decided for them; a player loads it only when it
+ * differs from the one it plays.
  */
 export const PlaybackSessionUpdate = Schema.Struct({
   quality: Schema.optionalKey(QualityRequest),
@@ -69,9 +70,10 @@ export type PlaybackSessionUpdate = typeof PlaybackSessionUpdate.Type;
 export const PlaybackSession = Schema.Struct({
   id: PlaybackSessionId,
   /**
-   * HLS playlist URL carrying a short-lived signed token (players do not send auth headers). The
-   * token opens only what the session plays (a range exactly its range, a recording its retained
-   * range, live the DVR window) and ends with the sign-in that asked for it.
+   * HLS playlist URL carrying a signed token (players do not send auth headers). The token opens
+   * only what the session plays (a range exactly its range, a recording its retained range, live
+   * the DVR window) and ends with the sign-in that asked for it; it has no expiry of its own, so
+   * a player keeps it for as long as it plays.
    */
   playlistUrl: Schema.String,
   /**
@@ -81,11 +83,6 @@ export const PlaybackSession = Schema.Struct({
   plan: Schema.optionalKey(TranscodePlan),
   /** Where playback should start: the resume position, or the programme start for start over. */
   startAt: Schema.optionalKey(Instant),
-  /**
-   * When the playlist token expires. To keep playing longer, update the session before then
-   * (an empty update will do): the answer carries a new `playlistUrl` and `expiresAt`.
-   */
-  expiresAt: Instant,
 }).annotate({ identifier: "PlaybackSession" });
 export type PlaybackSession = typeof PlaybackSession.Type;
 

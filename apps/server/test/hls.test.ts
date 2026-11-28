@@ -4,7 +4,7 @@
  * only open what they were signed for: their playlist, their window of time, and only while the
  * sign-in that asked for them lasts. Live playlists span captures with a media sequence that only
  * grows. Also stopping a recording and resume positions, and (on a server whose clock can be
- * moved on) renewing a session past half its token life.
+ * moved on) a playlist URL that keeps working a day later, until its sign-in ends.
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,7 +17,7 @@ import { ServerConfig } from "../src/config.ts";
 import { Db, type DbShape } from "../src/db/client.ts";
 import { storeStreamInfo } from "../src/db/codec.ts";
 import { captures, segments } from "../src/db/schema.ts";
-import { HLS_TOKEN_MILLIS, LIVE_GRANT_TARGETS } from "../src/hls/service.ts";
+import { LIVE_GRANT_TARGETS } from "../src/hls/service.ts";
 import { makeServer } from "../src/server.ts";
 import { Browser, startTestServer, type TestServer } from "./harness.ts";
 import { testSettings } from "./support.ts";
@@ -133,7 +133,7 @@ const segmentUris = (body: string) => body.split("\n").filter((line) => line.sta
 const grantOf = (link: string) => {
   const token = new URL(link, "http://localhost/hls/x/").searchParams.get("token") ?? "";
   return JSON.parse(Buffer.from(token.split(".")[0] ?? "", "base64url").toString("utf8")) as {
-    exp: number;
+    exp?: number;
     from?: number;
     to?: number;
   };
@@ -411,15 +411,12 @@ describe("live and range playlists", () => {
     expect(recent.status).toBe(200);
   });
 
-  it("renews the playlist token when the session is updated", async () => {
+  it("answers an update that changes nothing with the playlist URL the session has", async () => {
     const created = await session({ _tag: "Live", channelId });
-    // The token's expiry is `now + ttl` in milliseconds; a renewal within the same millisecond
-    // would sign the same grant, so let the clock tick first.
-    await new Promise((resolve) => setTimeout(resolve, 5));
     const updated = await admin.request("PATCH", `/api/playback/sessions/${created.id}`, {});
     expect(updated.status).toBe(200);
-    const next = updated.json as { playlistUrl: string; expiresAt: string };
-    expect(next.playlistUrl).not.toBe(created.playlistUrl);
+    const next = updated.json as { playlistUrl: string };
+    expect(next.playlistUrl).toBe(created.playlistUrl);
     expect((await fetchPlaylist(next.playlistUrl)).status).toBe(200);
     await admin.request("DELETE", `/api/playback/sessions/${created.id}`);
   });
@@ -690,7 +687,7 @@ const startShiftedServer = async () => {
   };
 };
 
-describe("renewing a session past half its token life", () => {
+describe("a playlist URL over a long session", () => {
   let shifted: Awaited<ReturnType<typeof startShiftedServer>>;
   let owner: Browser;
   let shiftedChannel: string;
@@ -750,7 +747,7 @@ describe("renewing a session past half its token life", () => {
     await shifted?.close();
   });
 
-  it("answers an empty update with a fresh token, a later expiry and segment links to match", async () => {
+  it("keeps opening for as long as its sign-in lasts, with no expiry of its own", async () => {
     const range = {
       start: new Date(start).toISOString(),
       end: new Date(start + segmentCount * 6000).toISOString(),
@@ -761,38 +758,21 @@ describe("renewing a session past half its token life", () => {
       quality: { _tag: "Auto" },
     });
     expect(created.status).toBe(200);
-    const first = created.json as { id: string; playlistUrl: string; expiresAt: string };
-    expect(grantOf(first.playlistUrl).exp).toBe(Date.parse(first.expiresAt));
-    const firstPlaylist = await fetch(new URL(first.playlistUrl, shifted.url));
-    const [firstLink] = segmentUris(await firstPlaylist.text());
-    expect(grantOf(firstLink!).exp).toBe(Date.parse(first.expiresAt));
+    const first = created.json as { id: string; playlistUrl: string; expiresAt?: string };
+    expect(first.expiresAt).toBeUndefined();
+    expect(grantOf(first.playlistUrl).exp).toBeUndefined();
+    const playlistUrl = new URL(first.playlistUrl, shifted.url);
+    const [link] = segmentUris(await (await fetch(playlistUrl)).text());
+    expect(grantOf(link!).exp).toBeUndefined();
 
-    // Past half the token's life, the player renews with an empty update.
-    shifted.advance(HLS_TOKEN_MILLIS * 0.6);
-    const renewed = await owner.request("PATCH", `/api/playback/sessions/${first.id}`, {});
-    expect(renewed.status).toBe(200);
-    const next = renewed.json as { id: string; playlistUrl: string; expiresAt: string };
-    expect(next.id).toBe(first.id);
-    expect(next.playlistUrl).not.toBe(first.playlistUrl);
-    expect(Date.parse(next.expiresAt)).toBe(grantOf(next.playlistUrl).exp);
-    expect(Date.parse(next.expiresAt)).toBeGreaterThanOrEqual(
-      Date.parse(first.expiresAt) + HLS_TOKEN_MILLIS * 0.6 - 1000,
-    );
-    expect(Date.parse(next.expiresAt) - shifted.now()).toBeGreaterThan(HLS_TOKEN_MILLIS - 60_000);
-
-    const playlistUrl = new URL(next.playlistUrl, shifted.url);
-    const renewedPlaylist = await fetch(playlistUrl);
-    expect(renewedPlaylist.status).toBe(200);
-    const links = segmentUris(await renewedPlaylist.text());
-    expect(links).toHaveLength(segmentCount);
-    for (const link of links) expect(grantOf(link).exp).toBe(Date.parse(next.expiresAt));
-
-    // Once the first token has expired, only the renewed playlist and its links still open.
-    shifted.advance(HLS_TOKEN_MILLIS * 0.5);
-    expect((await fetch(new URL(first.playlistUrl, shifted.url))).status).toBe(403);
-    expect((await fetch(new URL(firstLink!, firstPlaylist.url))).status).toBe(403);
+    // A day and more later (a long pause, a marathon), the same URL and links still play.
+    shifted.advance(30 * 3_600_000);
     expect((await fetch(playlistUrl)).status).toBe(200);
-    expect((await fetch(new URL(links[0]!, playlistUrl))).status).toBe(200);
-    await owner.request("DELETE", `/api/playback/sessions/${first.id}`);
+    expect((await fetch(new URL(link!, playlistUrl))).status).toBe(200);
+
+    // Signed out: neither opens any more.
+    expect((await owner.request("POST", "/api/auth/logout")).status).toBe(204);
+    expect((await fetch(playlistUrl)).status).toBe(403);
+    expect((await fetch(new URL(link!, playlistUrl))).status).toBe(403);
   });
 });

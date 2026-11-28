@@ -170,11 +170,10 @@ export const HlsRoutes = Layer.effectDiscard(
 
     /** The grant in the request's token if it is valid for `scope`. */
     const verify = (scope: string) =>
-      Effect.flatMap(queryParam("token"), (token) =>
-        Effect.map(signing.verifyHls(token), (grant) =>
-          grant !== undefined && grant.s === scope ? grant : undefined,
-        ),
-      );
+      Effect.map(queryParam("token"), (token) => {
+        const grant = signing.verifyHls(token);
+        return grant !== undefined && grant.s === scope ? grant : undefined;
+      });
 
     /**
      * A playlist's grant: valid for `scope` and for the route's variant (the original's routes

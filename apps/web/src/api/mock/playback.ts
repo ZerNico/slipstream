@@ -71,7 +71,6 @@ export const playbackGroup = (ctx: MockContext) => {
             id: PlaybackSessionId.make(crypto.randomUUID()),
             playlistUrl: options.playlistUrl ?? "/dev-stream/index.m3u8",
             ...(startAt ? { startAt } : {}),
-            expiresAt: DateTime.makeUnsafe(Date.now() + 3_600_000),
           };
           playbackSessions.set(session.id, session);
           return session;

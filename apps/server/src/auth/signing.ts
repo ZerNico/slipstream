@@ -1,18 +1,21 @@
 /**
- * The server's signing key and what it signs: short-lived HLS URL tokens (players do not send
- * auth headers) and the CSRF token bound to a browser session.
+ * The server's signing key and what it signs: HLS URL tokens (players do not send auth headers)
+ * and the CSRF token bound to a browser session.
  *
  * The key is derived (`SecretKey.derive`, HKDF-SHA256 under {@link SIGNING_LABEL}) from
  * `secret.key` in the config directory, the file that also seals source secrets, and never
  * stored: a copied database or backup cannot forge playlist links or CSRF tokens.
  */
-import { Clock, Context, Effect, Layer, Schema } from "effect";
+import { Context, Effect, Layer, Schema } from "effect";
 import { hmac, safeEqual } from "./crypto.ts";
 import { SecretKey } from "./secret-key.ts";
 
 /**
- * What an HLS token allows: one user reading one playlist family, inside a time window, until
- * `exp`, for as long as the sign-in it was issued under lasts.
+ * What an HLS token allows: one user reading one playlist family, inside a time window, for as
+ * long as the sign-in it was issued under lasts (as Plex's and Jellyfin's stream URLs carry the
+ * sign-in's own token). There is no expiry of its own: every playlist request checks the sign-in
+ * and what its user may see, every segment request the sign-in, so a player never has to swap
+ * in a new URL while it plays.
  */
 export const HlsGrant = Schema.Struct({
   /** User the playback belongs to. */
@@ -22,8 +25,6 @@ export const HlsGrant = Schema.Struct({
    * `cap:<captureId>` for segment files.
    */
   s: Schema.String,
-  /** Expiry, epoch milliseconds. */
-  exp: Schema.Number,
   /** The sign-in (session row) it was issued under; it dies with it (sign-out, revoked device). */
   sid: Schema.optionalKey(Schema.String),
   /** Start of the time window the grant opens, epoch ms; segments outside it are refused. */
@@ -60,15 +61,10 @@ export const SIGNING_LABEL = "slipstream signing key v1";
 export class Signing extends Context.Service<
   Signing,
   {
-    /** A URL-safe token for `scope` (plus session and window), valid for `ttlMillis`. */
-    readonly signHls: (
-      grant: Omit<HlsGrant, "exp">,
-      ttlMillis: number,
-    ) => Effect.Effect<{ readonly token: string; readonly exp: number }>;
-    /** Signs a grant with a fixed expiry, so a playlist's segment links expire with it. */
+    /** A URL-safe token for a grant. */
     readonly signGrant: (grant: HlsGrant) => string;
-    /** The grant in a token if the signature holds and it has not expired. */
-    readonly verifyHls: (token: string) => Effect.Effect<HlsGrant | undefined>;
+    /** The grant in a token if the signature holds. */
+    readonly verifyHls: (token: string) => HlsGrant | undefined;
     /** The CSRF token for a browser session; the web client echoes it in `x-csrf-token`. */
     readonly csrfFor: (sessionToken: string) => string;
   }
@@ -85,19 +81,13 @@ export class Signing extends Context.Service<
 
       return Signing.of({
         signGrant,
-        signHls: (grant, ttlMillis) =>
-          Effect.map(Clock.currentTimeMillis, (now) => {
-            const exp = now + ttlMillis;
-            return { token: signGrant({ ...grant, exp }), exp };
-          }),
-        verifyHls: (token) =>
-          Effect.map(Clock.currentTimeMillis, (now) => {
-            const [body, signature] = token.split(".");
-            if (body === undefined || signature === undefined) return undefined;
-            if (!safeEqual(signature, hmac(key, `hls:${body}`))) return undefined;
-            const grant = decodeGrant(Buffer.from(body, "base64url").toString("utf8"));
-            return grant._tag === "Some" && grant.value.exp > now ? grant.value : undefined;
-          }),
+        verifyHls: (token) => {
+          const [body, signature] = token.split(".");
+          if (body === undefined || signature === undefined) return undefined;
+          if (!safeEqual(signature, hmac(key, `hls:${body}`))) return undefined;
+          const grant = decodeGrant(Buffer.from(body, "base64url").toString("utf8"));
+          return grant._tag === "Some" ? grant.value : undefined;
+        },
         csrfFor: (sessionToken) => hmac(key, `csrf:${sessionToken}`),
       });
     }),

@@ -195,8 +195,10 @@ waits for the converter. A converted audio track is the only audio track of its 
 plays only the first track of a muxed stream anyway); picking another language is a session
 update, and another variant.
 
-Playback sessions hand out short-lived signed playlist URLs, bound to the sign-in and to a time
-window, and renewed while the session lasts.
+Playback sessions hand out signed playlist URLs bound to the sign-in and to a time window. Like
+Plex's and Jellyfin's stream URLs they have no expiry of their own: every playlist request checks
+the sign-in and what its user may see, every segment request the sign-in, so a player keeps one
+URL for as long as it plays and only loads another when the delivery changes.
 
 ## Domain model
 

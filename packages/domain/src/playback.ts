@@ -180,19 +180,3 @@ export const playTargetFor = <A extends AiringRecording & Pick<Recording, "id">>
     range: { start: programme.start, end: programme.end },
   };
 };
-
-/** Five minutes: how long before a playback session expires a player renews it. */
-export const renewalLeadMillis = 5 * MINUTE;
-
-/** The shortest wait before a renewal, so a session already near or past expiry never spins. */
-export const renewalFloorMillis = 5_000;
-
-/**
- * How long a player waits before renewing a playback session that expires at `expiresAt`
- * (epoch ms): until five minutes before it expires, never less than `renewalFloorMillis`. A
- * session already within those five minutes, or past them, renews after the floor.
- */
-export const renewalDelayMillis = (expiresAt: number, now: number): number => {
-  const delay = expiresAt - renewalLeadMillis - now;
-  return Number.isFinite(delay) ? Math.max(renewalFloorMillis, delay) : renewalFloorMillis;
-};

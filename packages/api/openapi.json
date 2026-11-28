@@ -9074,15 +9074,11 @@
           },
           "startAt": {
             "type": "string"
-          },
-          "expiresAt": {
-            "type": "string"
           }
         },
         "required": [
           "id",
-          "playlistUrl",
-          "expiresAt"
+          "playlistUrl"
         ],
         "additionalProperties": false
       },

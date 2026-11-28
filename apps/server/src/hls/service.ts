@@ -9,7 +9,7 @@
  *
  * Every playlist covers a time window, and so does every segment link: segment links are relative
  * (`../seg/<capture>/<sequence>.ts`) so the server works under any path prefix, and each carries
- * a token for its capture, limited to the playlist's window, that expires with the playlist's. A
+ * a token for its capture, limited to the playlist's window, that dies with its sign-in. A
  * live playlist's window ends a few target durations past the live edge
  * (`LIVE_GRANT_TARGETS`), so access to a channel is checked again at least that often.
  */
@@ -27,11 +27,6 @@ import { loadRecording, retainedRange } from "../recordings/store.ts";
 import { channelLivePlaylist } from "./live.ts";
 import { ffmpegInput, inside, type SegmentBytes } from "./segment-input.ts";
 
-/**
- * How long playlist and segment tokens stay valid. Clients refresh a longer session through
- * `PATCH /api/playback/sessions/:id`, which answers with a new playlist URL.
- */
-export const HLS_TOKEN_MILLIS = 3_600_000;
 /** A range counts as fully written this long after it ended (the last segment needs flushing). */
 const SETTLE_MILLIS = 15_000;
 /**
@@ -75,8 +70,8 @@ const makeHls = Effect.gen(function* () {
   const config = yield* ServerConfig;
 
   /**
-   * Segment URIs carrying a capture token limited to `window` that expires with the playlist
-   * token and dies with its sign-in, plus the live session id when there is one (so segment
+   * Segment URIs carrying a capture token limited to `window` that dies with the playlist
+   * token's sign-in, plus the live session id when there is one (so segment
    * fetches count as the viewer still watching). A converting playlist's tokens carry its
    * variant and playback session too, and the playlist sits one directory deeper
    * (`<kind>/<id>/<variant>.m3u8`).
@@ -91,7 +86,6 @@ const makeHls = Effect.gen(function* () {
         token = signing.signGrant({
           u: grant.u,
           s: scopes.capture(segment.captureId),
-          exp: grant.exp,
           ...(grant.sid === undefined ? {} : { sid: grant.sid }),
           ...(grant.x === undefined ? {} : { x: grant.x }),
           ...(grant.c === undefined ? {} : { c: grant.c }),
@@ -127,8 +121,8 @@ const makeHls = Effect.gen(function* () {
     });
 
   /**
-   * A recording's playlist: its retained range, cut to the window its grant carries (a
-   * recording extended after the grant was signed needs a refreshed session to play on).
+   * A recording's playlist: its retained range as it is now, so a recording extended while it
+   * plays goes on (cut to a window its grant carries, if any).
    */
   const recording = (recordingId: string, grant: typeof HlsGrant.Type) =>
     Effect.gen(function* () {
