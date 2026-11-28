@@ -5,7 +5,7 @@
  * first picture whose average brightness clears a floor. A window with nothing but black counts
  * as a failed attempt, and the next attempt looks two minutes later.
  *
- * Frames live in `<dataDir>/frames/<recordingId>.jpg`; the recording row keeps the moment it
+ * Frames live in `<cacheDir>/frames/<recordingId>.jpg`; the recording row keeps the moment it
  * shows (`frame_at`) and how often grabbing failed (`frame_failures`).
  */
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
@@ -18,7 +18,14 @@ import { ServerConfig } from "../config.ts";
 import { overlapping } from "../captures/segments.ts";
 import { Db } from "../db/client.ts";
 import { toInstant } from "../db/codec.ts";
-import { captures, recordings, segments } from "../db/schema.ts";
+import {
+  captures,
+  recordingFileSegments,
+  recordingFiles,
+  recordings,
+  segments,
+} from "../db/schema.ts";
+import { ffmpegInput, inside } from "../hls/segment-input.ts";
 
 /** How long a grab window is: the frame is the first non-black picture in it. */
 export const FRAME_WINDOW_MILLIS = 60_000;
@@ -32,8 +39,8 @@ const GRAB_INTERVAL = Duration.seconds(30);
 const BLACK_FLOOR = 24;
 
 /** Where a recording's frame is stored. */
-export const framePath = (dataDir: string, recordingId: string): string =>
-  join(dataDir, "frames", `${recordingId}.jpg`);
+export const framePath = (cacheDir: string, recordingId: string): string =>
+  join(cacheDir, "frames", `${recordingId}.jpg`);
 
 /** The start of the window an attempt looks at, epoch ms. */
 export const frameWindowStart = (
@@ -41,7 +48,7 @@ export const frameWindowStart = (
   failures: number,
 ): number => DateTime.toEpochMillis(frameMoment(programme)) + failures * FRAME_RETRY_STEP_MILLIS;
 
-/** A stored segment, with the directory of its capture. */
+/** A stored segment, with what ffmpeg opens for it (`ffmpegInput`). */
 export interface FrameSegment {
   readonly startMs: number;
   readonly durationMs: number;
@@ -119,7 +126,7 @@ const grabFrame = (
 export const grabDueFrames = Effect.gen(function* () {
   const { write, read } = yield* Db;
   const config = yield* ServerConfig;
-  const dir = join(config.dataDir, "frames");
+  const dir = join(config.cacheDir, "frames");
   mkdirSync(dir, { recursive: true });
   const candidates = yield* read
     .select({
@@ -149,10 +156,25 @@ export const grabDueFrames = Effect.gen(function* () {
         durationMs: segments.durationMs,
         path: segments.path,
         directory: captures.directory,
+        evicted: segments.evicted,
+        // Where it is when the cache let it go: in a finished recording's file.
+        filedPath: recordingFiles.path,
+        offset: recordingFileSegments.offset,
+        bytes: recordingFileSegments.bytes,
       })
       .from(segments)
       .innerJoin(captures, eq(captures.id, segments.captureId))
+      .leftJoin(
+        recordingFileSegments,
+        and(
+          eq(segments.evicted, true),
+          eq(recordingFileSegments.captureId, segments.captureId),
+          eq(recordingFileSegments.sequence, segments.sequence),
+        ),
+      )
+      .leftJoin(recordingFiles, eq(recordingFiles.recordingId, recordingFileSegments.recordingId))
       .where(overlapping(candidate.channelId, fromMs, toMs))
+      .groupBy(segments.captureId, segments.sequence)
       .orderBy(segments.startMs)
       .pipe(Effect.orDie);
     const capturedUntil = parts.reduce(
@@ -171,13 +193,27 @@ export const grabDueFrames = Effect.gen(function* () {
     const grabbed =
       ready &&
       (yield* grabFrame(
-        parts.map((part) => ({
-          startMs: part.startMs,
-          durationMs: part.durationMs,
-          file: join(part.directory, part.path),
-        })),
+        parts.flatMap((part) => {
+          const file = part.evicted
+            ? part.filedPath === null
+              ? undefined
+              : inside(config.recordingsDir, part.filedPath)
+            : join(part.directory, part.path);
+          if (file === undefined) return [];
+          const slice =
+            part.evicted && part.offset !== null && part.bytes !== null
+              ? { offset: part.offset, bytes: part.bytes }
+              : undefined;
+          return [
+            {
+              startMs: part.startMs,
+              durationMs: part.durationMs,
+              file: ffmpegInput({ file, slice }),
+            },
+          ];
+        }),
         fromMs,
-        framePath(config.dataDir, candidate.id),
+        framePath(config.cacheDir, candidate.id),
       ));
     yield* write
       .update(recordings)

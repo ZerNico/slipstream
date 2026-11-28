@@ -596,10 +596,45 @@ export const segments = table(
     durationMs: integer().notNull(),
     bytes: integer().notNull(),
     path: text().notNull(),
+    /**
+     * Its file left the cache: it is kept only inside the files of the finished recordings that
+     * hold it (`recordingFileSegments`), which is where it plays from now.
+     */
+    evicted: flag().notNull().default(false),
   },
   (t) => [
     primaryKey({ columns: [t.captureId, t.sequence] }),
     index("segments_capture_start_idx").on(t.captureId, t.startMs),
+  ],
+);
+
+/**
+ * A finished recording's own file: its segments one after the other in one MPEG-TS file under
+ * the recordings directory, named like the library path. Rows outlive their recording until the
+ * file is deleted (`recordings/files.ts`), so no file is ever left behind.
+ */
+export const recordingFiles = table("recording_files", {
+  recordingId: text().primaryKey(),
+  /** Relative to the recordings directory, e.g. `Formel 1/2026/Qualifying - GP Katar.ts`. */
+  path: text().notNull(),
+  bytes: integer().notNull(),
+  createdAt: millis().notNull(),
+});
+
+/** Where each segment of a recording's file sits in it, so it plays from there. */
+export const recordingFileSegments = table(
+  "recording_file_segments",
+  {
+    recordingId: text().notNull(),
+    captureId: text().notNull(),
+    sequence: integer().notNull(),
+    /** Byte offset of the segment in the recording's file. */
+    offset: integer().notNull(),
+    bytes: integer().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.recordingId, t.captureId, t.sequence] }),
+    index("recording_file_segments_segment_idx").on(t.captureId, t.sequence),
   ],
 );
 

@@ -27,7 +27,8 @@ Bootstrap settings come from the environment; everything else is configured in t
 | `SLIPSTREAM_PORT`                | `8080`                 | HTTP port                                                                  |
 | `SLIPSTREAM_HOST`                | `0.0.0.0`              | Address to bind                                                            |
 | `SLIPSTREAM_CONFIG_DIR`          | `.data/config`         | SQLite database and its pre-migration backups. Must be a real disk path    |
-| `SLIPSTREAM_DATA_DIR`            | `.data/data`           | Segment store                                                              |
+| `SLIPSTREAM_CACHE_DIR`           | `.data/cache`          | Live TV buffers, running recordings, conversions, frames                   |
+| `SLIPSTREAM_RECORDINGS_DIR`      | `.data/recordings`     | Finished recordings, one `.ts` file each in the library's folders          |
 | `SLIPSTREAM_PUBLIC_URL`          | (unset)                | How people reach the server, e.g. `https://tv.example.com`. Links, cookies |
 | `SLIPSTREAM_TRUSTED_PROXIES`     | (none)                 | Comma-separated addresses or CIDR ranges whose `X-Forwarded-*` is believed |
 | `SLIPSTREAM_WEB_DIR`             | (unset)                | Built web app (`apps/web/dist`), served with SPA fallback                  |
@@ -107,7 +108,7 @@ artwork. A background grabber looks every 30 seconds for recordings that have ca
 their frame moment (10 minutes into the programme, the middle of short ones), and takes the
 first picture that is not black from a one-minute window with ffmpeg. A window of only black
 counts as a failed attempt; the next one looks two minutes later, and after three the recording
-keeps its other artwork. Frames live in `$SLIPSTREAM_DATA_DIR/frames/<recordingId>.jpg` and are
+keeps its other artwork. Frames live in `$SLIPSTREAM_CACHE_DIR/frames/<recordingId>.jpg` and are
 removed with their recording.
 
 `GET /api/streams` counts one stream per running channel capture: with a recording on it, it
@@ -127,7 +128,14 @@ labels, the segment index (the first segment of a capture opens its `captures` r
 with a change stream, rules, the channel line-up with opened source secrets, and retention
 policies (the placed collection's policy, else the rule's; `KeepNewestEvents` uses the layout's
 event part). Recorder events become `capture_logs` rows, source health and SSE events. Captures
-live under `$SLIPSTREAM_DATA_DIR/captures`.
+live under `$SLIPSTREAM_CACHE_DIR/captures`.
+
+A finished recording gets its own file (`src/recordings/files.ts`): its segments joined in
+order into one MPEG-TS file under `$SLIPSTREAM_RECORDINGS_DIR`, named like its library path,
+with each segment's byte range in `recording_file_segments`. Retention then lets the segments go
+from the cache but keeps their index (`segments.evicted`); they play from the file, and
+conversions and frame grabs read their slice of it (ffmpeg's `subfile` protocol). The file goes
+when its recording does.
 
 The recorder reports capture states in the domain's words (`starting`, `running`,
 `reconnecting`, `stopped`, `failed`); `failed` is a channel left without a stream, which waits for

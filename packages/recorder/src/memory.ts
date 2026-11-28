@@ -166,6 +166,15 @@ export const makeMemorySegmentRepo = (): Effect.Effect<SegmentRepo["Service"]> =
           for (const segment of segments) next.delete(segmentKey(segment));
           return next;
         }),
+      evict: (segments) =>
+        Ref.update(ref, (map) => {
+          const next = new Map(map);
+          for (const segment of segments) {
+            const current = next.get(segmentKey(segment));
+            if (current !== undefined) next.set(segmentKey(segment), { ...current, evicted: true });
+          }
+          return next;
+        }),
     });
   });
 

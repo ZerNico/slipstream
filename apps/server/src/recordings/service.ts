@@ -253,6 +253,26 @@ const makeRecordings = Effect.gen(function* () {
         Effect.orDie,
       );
 
+  /** Where a recording sits in "Collections & shows". */
+  const groupingOf = (
+    recording: StoredRecording["recording"],
+    context: Effect.Success<typeof groupingContext>,
+  ) =>
+    groupRecording(recording, context.collectionList, {
+      timeZone: config.timeZone,
+      channelName: (id) => context.channelNames.get(id),
+      ruleCollectionId:
+        recording.ruleId === undefined ? undefined : context.ruleCollections.get(recording.ruleId),
+    });
+
+  /** A recording's library path, for naming its file; `undefined` when it does not exist. */
+  const libraryPath = (recordingId: string) =>
+    Effect.gen(function* () {
+      const stored = yield* loadRecording(read, recordingId);
+      if (stored === undefined) return undefined;
+      return groupingOf(stored.recording, yield* groupingContext).path;
+    });
+
   const toEntry = (
     stored: StoredRecording,
     context: Effect.Success<typeof groupingContext>,
@@ -260,12 +280,7 @@ const makeRecordings = Effect.gen(function* () {
     sizeBytes: number,
   ): RecordingEntry => {
     const { recording } = stored;
-    const grouping = groupRecording(recording, context.collectionList, {
-      timeZone: config.timeZone,
-      channelName: (id) => context.channelNames.get(id),
-      ruleCollectionId:
-        recording.ruleId === undefined ? undefined : context.ruleCollections.get(recording.ruleId),
-    });
+    const grouping = groupingOf(recording, context);
     const original =
       recording.replacesId === undefined
         ? undefined
@@ -802,6 +817,7 @@ const makeRecordings = Effect.gen(function* () {
   return {
     list,
     get: entryFor,
+    libraryPath,
     create,
     update,
     stop,

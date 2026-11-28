@@ -1,4 +1,4 @@
-import type { StorageUsage } from "@slipstream/api";
+import { storageWith, type StorageUsage } from "@slipstream/api";
 import { storageParts, storageShare } from "@slipstream/domain";
 import { formatters, m } from "@slipstream/i18n";
 import { useQuery } from "@tanstack/react-query";
@@ -15,7 +15,7 @@ import { storageShape } from "./shapes.ts";
  * The disk: recordings, pause-and-rewind and other files as parts of one bar, with the totals,
  * so bar, legend and heading add up (the web's meter).
  */
-const Meter = ({ storage }: { readonly storage: StorageUsage }) => {
+const Meter = ({ storage, title }: { readonly storage: StorageUsage; readonly title: string }) => {
   const { colors, em, fonts } = useTheme();
   const parts = storageParts(storage);
   const size = formatters().size;
@@ -39,7 +39,7 @@ const Meter = ({ storage }: { readonly storage: StorageUsage }) => {
     >
       <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 0.8 * em }}>
         <Text style={{ fontFamily: fonts.fUi, fontSize: 0.9 * em, color: colors.fg2 }}>
-          {m.settings_section_storage()}
+          {title}
         </Text>
         <Text style={{ fontFamily: fonts.fUiSemiBold, fontSize: 0.9 * em, color: colors.fg }}>
           {m.storage_used_of({ used: size(parts.used), total: size(storage.totalBytes) })}
@@ -75,9 +75,49 @@ const Meter = ({ storage }: { readonly storage: StorageUsage }) => {
   );
 };
 
-/** Settings › Storage on a phone: the disk, the space kept free and where recordings live. */
-const StoragePage = () => {
+/** A directory with its label, the path in small mono type under it. */
+const Location = ({ label, path }: { readonly label: string; readonly path: string }) => {
   const { colors, em, fonts } = useTheme();
+  return (
+    <View
+      style={{
+        minHeight: ROW_TWO_LINES_EM * em,
+        justifyContent: "center",
+        paddingHorizontal: em,
+        paddingVertical: 0.6 * em,
+        gap: 0.15 * em,
+      }}
+    >
+      <Text style={{ fontFamily: fonts.fUiSemiBold, fontSize: 0.98 * em, color: colors.fg }}>
+        {label}
+      </Text>
+      <Text style={{ fontFamily: fonts.fMono, fontSize: 0.85 * em, color: colors.fg2 }}>
+        {path}
+      </Text>
+    </View>
+  );
+};
+
+/** The space the disk guard keeps free, as a row. */
+const FloorRow = ({ bytes }: { readonly bytes: number }) => {
+  const { colors, em, fonts } = useTheme();
+  return (
+    <Row
+      title={m.storage_floor_label()}
+      end={
+        <Text style={{ fontFamily: fonts.fUi, fontSize: 0.92 * em, color: colors.fg2 }}>
+          {formatters().size(bytes)}
+        </Text>
+      }
+    />
+  );
+};
+
+/**
+ * Settings › Storage on a phone: where finished recordings live, and the cache (live TV buffers
+ * and recordings while they run) with the space kept free on it.
+ */
+const StoragePage = () => {
   const title = m.settings_section_storage();
   const queries = useApiQueries();
   const system = useQuery(queries.system());
@@ -90,39 +130,29 @@ const StoragePage = () => {
       />
     );
   }
-  const storage = system.data?.storage[0];
+  const all = system.data?.storage ?? [];
+  const recordings = storageWith(all, "recordings");
+  const cache = storageWith(all, "cache");
+  const apart = cache !== undefined && cache.path !== recordings?.path;
   return (
     <SettingsPage title={title}>
-      {system.isPending || storage === undefined ? (
+      {system.isPending || recordings === undefined ? (
         <SettingsSkeleton groups={storageShape} />
       ) : (
-        <Group>
-          <Meter storage={storage} />
-          <Row
-            title={m.storage_floor_label()}
-            end={
-              <Text style={{ fontFamily: fonts.fUi, fontSize: 0.92 * em, color: colors.fg2 }}>
-                {formatters().size(storage.freeSpaceFloorBytes)}
-              </Text>
-            }
-          />
-          <View
-            style={{
-              minHeight: ROW_TWO_LINES_EM * em,
-              justifyContent: "center",
-              paddingHorizontal: em,
-              paddingVertical: 0.6 * em,
-              gap: 0.15 * em,
-            }}
-          >
-            <Text style={{ fontFamily: fonts.fUiSemiBold, fontSize: 0.98 * em, color: colors.fg }}>
-              {m.storage_location_label()}
-            </Text>
-            <Text style={{ fontFamily: fonts.fMono, fontSize: 0.85 * em, color: colors.fg2 }}>
-              {storage.path}
-            </Text>
-          </View>
-        </Group>
+        <>
+          <Group>
+            <Meter storage={recordings} title={m.storage_recordings_title()} />
+            <Location label={m.storage_location_label()} path={recordings.path} />
+            {apart ? null : <FloorRow bytes={recordings.freeSpaceFloorBytes} />}
+          </Group>
+          {apart ? (
+            <Group>
+              <Meter storage={cache} title={m.storage_cache_title()} />
+              <Location label={m.storage_cache_location_label()} path={cache.path} />
+              <FloorRow bytes={cache.freeSpaceFloorBytes} />
+            </Group>
+          ) : null}
+        </>
       )}
     </SettingsPage>
   );

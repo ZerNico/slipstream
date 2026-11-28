@@ -7,6 +7,7 @@ import { RecordingRepo, SegmentRepo, type StoredSegment } from "../src/ports.ts"
 import {
   expiredRecordings,
   RetentionSweeper,
+  segmentFates,
   unretainedSegments,
   type RetentionGroup,
 } from "../src/retention.ts";
@@ -168,8 +169,91 @@ describe("unretainedSegments", () => {
   });
 });
 
+/** A segment as `channel:sequence`, to compare lists. */
+const key = (item: StoredSegment) => `${item.channelId}:${item.sequence}`;
+
+describe("segmentFates", () => {
+  it("lets a filed recording's segments go from the cache but keeps them indexed", () => {
+    const segments = [0, 1, 2, 3].map((minute) => ({
+      ...segment(skyF1, minute, minute),
+      filed: true,
+    }));
+    const filed = { ...recording({ state: "completed", start: at(0), end: at(4) }), filed: true };
+    const fates = segmentFates(segments, [filed], []);
+    assert.deepStrictEqual(fates.doomed, []);
+    assert.deepStrictEqual(fates.evictable.map(key), [
+      "sky-f1:0",
+      "sky-f1:1",
+      "sky-f1:2",
+      "sky-f1:3",
+    ]);
+  });
+
+  it("keeps segments cached for a live window or a recording without its file", () => {
+    const segments = [0, 1, 2, 3].map((minute) => ({
+      ...segment(skyF1, minute, minute),
+      filed: true,
+    }));
+    const filed = { ...recording({ state: "completed", start: at(0), end: at(4) }), filed: true };
+    const unfiled = recording({
+      id: RecordingId.make("unfiled"),
+      state: "completed",
+      start: at(0),
+      end: at(1),
+    });
+    const fates = segmentFates(
+      segments,
+      [filed, unfiled],
+      [{ channelId: skyF1, fromMs: T0 + 3 * MINUTE }],
+    );
+    // Minute 0 for the recording without its file, minute 3 for the live window.
+    assert.deepStrictEqual(fates.evictable.map(key), ["sky-f1:1", "sky-f1:2"]);
+    assert.deepStrictEqual(fates.doomed, []);
+  });
+
+  it("evicts nothing twice, and deletes what no file holds", () => {
+    const filed = { ...recording({ state: "completed", start: at(0), end: at(3) }), filed: true };
+    const fates = segmentFates(
+      [
+        { ...segment(skyF1, 0, 0), filed: true, evicted: true },
+        { ...segment(skyF1, 1, 1), filed: true },
+        // Written after the file was: no file holds it.
+        segment(skyF1, 2, 2),
+      ],
+      [filed],
+      [],
+    );
+    assert.deepStrictEqual(fates.evictable.map(key), ["sky-f1:1"]);
+    assert.deepStrictEqual(fates.doomed.map(key), ["sky-f1:2"]);
+  });
+});
+
 describe("RetentionSweeper and DiskGuard", () => {
   const keepNewestOne = rule("f1", {}, { retention: { _tag: "KeepNewest", count: 1 } });
+
+  it.effect("lets the cache go of a recording that has its own file, keeping the index", () =>
+    Effect.gen(function* () {
+      const filed: Recording = {
+        ...finished("filed", 1),
+        ...({ filed: true } as Partial<Recording>),
+      };
+      const { harness, layer } = yield* makeHarness({ recordings: [filed] });
+      yield* Effect.gen(function* () {
+        const segments = yield* SegmentRepo;
+        yield* segments.add({ ...segment(skyF1, -DAY, 1), filed: true });
+        const report = yield* (yield* RetentionSweeper).sweep;
+        assert.deepStrictEqual(report, { recordingIds: [], segments: 1, bytes: 1000 });
+        assert.deepStrictEqual(yield* harness.storage.removed, [`/store/${skyF1}/1.ts`]);
+        assert.deepStrictEqual(
+          (yield* segments.list).map((item) => [item.sequence, item.evicted]),
+          [[1, true]],
+        );
+        // Already gone from the cache: the next sweep has nothing to do.
+        const again = yield* (yield* RetentionSweeper).sweep;
+        assert.deepStrictEqual(again, { recordingIds: [], segments: 0, bytes: 0 });
+      }).pipe(Effect.provide(layer));
+    }),
+  );
 
   it.effect("deletes expired recordings and the segment files only they needed", () =>
     Effect.gen(function* () {

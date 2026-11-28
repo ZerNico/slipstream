@@ -144,7 +144,7 @@ const makeArtwork = Effect.gen(function* () {
       );
       if (stored === undefined)
         return yield* new NotFound({ entity: "recording", id: recordingId });
-      const file = framePath(config.dataDir, stored.recording.id);
+      const file = framePath(config.cacheDir, stored.recording.id);
       if (stored.frameAt === undefined || !existsSync(file)) {
         return yield* new NotFound({ entity: "frame", id: recordingId });
       }

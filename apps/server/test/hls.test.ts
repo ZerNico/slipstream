@@ -183,9 +183,12 @@ describe("recording playlists", () => {
       segmentBytes * segmentCount,
     );
     const system = (await admin.request("GET", "/api/system")).json as {
-      storage: Array<{ recordingsBytes: number; bufferBytes: number }>;
+      storage: Array<{ role: string; recordingsBytes: number; bufferBytes: number }>;
     };
-    expect(system.storage[0]?.recordingsBytes).toBe(segmentBytes * segmentCount);
+    // Still running: it is in the cache, not yet in its own file.
+    expect(system.storage.find((entry) => entry.role === "cache")?.recordingsBytes).toBe(
+      segmentBytes * segmentCount,
+    );
 
     const { playlistUrl, plan } = await session({ _tag: "Recording", recordingId });
     expect(plan?.decision ?? "direct").toBe("direct");

@@ -48,7 +48,7 @@ collections, skipping repeats, repeat fallback), see
        └─────────────┬──────────┘
                      │ segments + index
               ┌──────▼──────┐
-              │Segment store│   <data>/captures/... + SQLite index
+              │Segment store│   <cache>/captures/... + SQLite index
               └──────┬──────┘
                      │ playlists generated per request
        ┌─────────────▼─────────────┐
@@ -81,6 +81,12 @@ This is the core idea; most features fall out of it.
 - **Stream drops:** ffmpeg exits, the capture reconnects with backoff, and a new run begins. The
   playlist gets `#EXT-X-DISCONTINUITY` and the gap is recorded, so the UI can say "missing 00:42
   at 13:12".
+- **A finished recording gets its own file**: its segments joined in order into one MPEG-TS file
+  in the recordings directory, named like its library path, with each segment's byte range
+  indexed. The cache then lets those segments go but keeps their index entries; they play from
+  the file (a slice of it per segment), so playlists, conversions and frame grabs work as before.
+  The cache (fast storage) holds only live buffers and running recordings; the recordings
+  directory (any disk, a Plex or Jellyfin library can point at it) only finished ones.
 - **Retention** deletes finished recordings under each series recording's or collection's policy,
   then deletes every segment file that no remaining recording's range and no live DVR window
   covers (a viewer's, or the kept buffer of a channel nobody watches any more, see below).
@@ -251,7 +257,7 @@ Slipstream is meant to be exposed through a reverse proxy, so authentication is 
 ## Ideas not built yet
 
 Designed or wanted, but not in the code today: Xtream Codes, HDHomeRun and single-URL sources (the schema knows them, refresh
-does not), exporting recordings to `.mkv`/`.mp4` with a path template, importing existing
+does not), recording files in `.mkv`/`.mp4` or named by a rule's path template, importing existing
 recording folders, a rolling buffer per channel, M3U/HDHomeRun output so Plex or Jellyfin can use
 Slipstream as a tuner, OIDC sign-in, notifications, offline downloads on the phone, trickplay
 thumbnails and spoiler protection.

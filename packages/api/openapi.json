@@ -15394,6 +15394,13 @@
       "StorageUsage": {
         "type": "object",
         "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "cache",
+              "recordings"
+            ]
+          },
           "path": {
             "type": "string"
           },

@@ -12,7 +12,7 @@ import { SourceId } from "@slipstream/domain";
 import { ServerConfig } from "../config.ts";
 import { overlapping } from "../captures/segments.ts";
 import { Db } from "../db/client.ts";
-import { captures, recordings, segments, sources } from "../db/schema.ts";
+import { captures, recordingFiles, recordings, segments, sources } from "../db/schema.ts";
 import { retainedEndSql, retainedStartSql } from "../recordings/store.ts";
 import { Hardware } from "./hardware.ts";
 
@@ -29,7 +29,10 @@ const serverVersion = (): string => {
 
 type SelfCheckState = SystemInfo["ffmpeg"]["selfCheck"];
 
-/** Segment bytes inside a recording's retained range (recordings) and the rest (DVR buffer). */
+/**
+ * Bytes of segments still in the cache: those inside a recording's retained range (recordings
+ * running or not written to their file yet) and the rest (live TV buffers).
+ */
 const usedBytes = sql`
   SELECT
     coalesce(sum(${segments.bytes}), 0) AS total,
@@ -38,7 +41,19 @@ const usedBytes = sql`
       WHERE ${recordings.state} <> 'cancelled'
         AND ${overlapping(recordings.channelId, retainedStartSql, retainedEndSql)}
     ) THEN ${segments.bytes} ELSE 0 END), 0) AS recorded
-  FROM ${segments} JOIN ${captures} ON ${captures.id} = ${segments.captureId}`;
+  FROM ${segments} JOIN ${captures} ON ${captures.id} = ${segments.captureId}
+  WHERE ${segments.evicted} = 0`;
+
+/** Bytes of the finished recordings' files. */
+const filedBytes = sql`SELECT coalesce(sum(${recordingFiles.bytes}), 0) AS total FROM ${recordingFiles}`;
+
+/** A directory's file system: its size and what is free. */
+const diskOf = (path: string) =>
+  Effect.promise(async () => {
+    mkdirSync(path, { recursive: true });
+    const disk = await statfs(path);
+    return { totalBytes: disk.blocks * disk.bsize, freeBytes: disk.bavail * disk.bsize };
+  });
 
 const makeSystem = Effect.gen(function* () {
   const { read } = yield* Db;
@@ -71,11 +86,12 @@ const makeSystem = Effect.gen(function* () {
   }
 
   const info = Effect.gen(function* () {
-    mkdirSync(config.dataDir, { recursive: true });
-    const disk = yield* Effect.promise(() => statfs(config.dataDir));
+    const cache = yield* diskOf(config.cacheDir);
+    const library = yield* diskOf(config.recordingsDir);
     const [used] = yield* read
       .all<{ total: number; recorded: number }>(usedBytes)
       .pipe(Effect.orDie);
+    const [filed] = yield* read.all<{ total: number }>(filedBytes).pipe(Effect.orDie);
     const health = yield* read
       .select({ id: sources.id, health: sources.health })
       .from(sources)
@@ -93,9 +109,17 @@ const makeSystem = Effect.gen(function* () {
       ...(found === undefined ? {} : { hardware: found }),
       storage: [
         {
-          path: config.dataDir,
-          totalBytes: disk.blocks * disk.bsize,
-          freeBytes: disk.bavail * disk.bsize,
+          role: "recordings",
+          path: config.recordingsDir,
+          ...library,
+          recordingsBytes: filed?.total ?? 0,
+          bufferBytes: 0,
+          freeSpaceFloorBytes: 0,
+        },
+        {
+          role: "cache",
+          path: config.cacheDir,
+          ...cache,
           recordingsBytes: used?.recorded ?? 0,
           bufferBytes: (used?.total ?? 0) - (used?.recorded ?? 0),
           freeSpaceFloorBytes: config.freeSpaceFloorBytes,

@@ -28,6 +28,7 @@ import {
   channels,
   collections,
   recordingDeclines,
+  recordingFiles,
   recordingLabels,
   recordingOwners,
   recordings,
@@ -48,6 +49,8 @@ export interface StoredRecording {
   readonly declinedBy: ReadonlyArray<UserId>;
   /** Owners a series recording added because it left its own airing out (§5.3), by owner. */
   readonly ownersAddedBy: Readonly<Record<UserId, RuleId>>;
+  /** It has its own file in the recordings directory (`recordings/files.ts`). */
+  readonly filed: boolean;
 }
 
 /** The retained range of a recording in epoch ms: programme times plus padding, cut at a stop. */
@@ -112,6 +115,7 @@ const toRecording = (
   owners: readonly [OwnerRow, ...Array<OwnerRow>],
   labels: ReadonlyArray<string>,
   declinedBy: ReadonlyArray<string>,
+  filed: boolean,
 ): StoredRecording => {
   const ownersAddedBy: Record<UserId, RuleId> = {};
   for (const owner of owners) {
@@ -125,6 +129,7 @@ const toRecording = (
     frameAt: row.frameAt ?? undefined,
     declinedBy: declinedBy.map((id) => UserId.make(id)),
     ownersAddedBy,
+    filed,
     recording: {
       id: RecordingId.make(row.id),
       ...opt("programmeId", row.programmeId === null ? null : ProgrammeId.make(row.programmeId)),
@@ -202,6 +207,12 @@ export const loadRecordings = (db: Database | Transaction, where?: SQL) =>
       .from(recordingDeclines)
       .where(of(recordingDeclines.recordingId))
       .orderBy(recordingDeclines.declinedAt);
+    const filed = new Set(
+      (yield* db
+        .select({ id: recordingFiles.recordingId })
+        .from(recordingFiles)
+        .where(of(recordingFiles.recordingId))).map((row) => row.id),
+    );
     const ownersById = groupBy(owners, (row) => row.recordingId);
     const labelsById = groupBy(labels, (row) => row.recordingId);
     const declinedById = groupBy(declines, (row) => row.recordingId);
@@ -217,6 +228,7 @@ export const loadRecordings = (db: Database | Transaction, where?: SQL) =>
           [first, ...others],
           (labelsById.get(row.id) ?? []).map((label) => label.label),
           (declinedById.get(row.id) ?? []).map((decline) => decline.userId),
+          filed.has(row.id),
         ),
       );
     }

@@ -29,8 +29,10 @@ export interface DevPaths {
   readonly directory: string;
   /** The server's SQLite database and `secret.key`. */
   readonly configDir: string;
-  /** The segment store. */
-  readonly dataDir: string;
+  /** Live buffers, running recordings, conversions and frames. */
+  readonly cacheDir: string;
+  /** Finished recordings. */
+  readonly recordingsDir: string;
   /** `instance.json`: the dev admin's credentials and whether the seed ran. */
   readonly stateFile: string;
 }
@@ -73,7 +75,8 @@ export const devPaths = (root: string = repoRoot): DevPaths => {
     id: checkoutId(root),
     directory,
     configDir: join(directory, "config"),
-    dataDir: join(directory, "data"),
+    cacheDir: join(directory, "cache"),
+    recordingsDir: join(directory, "recordings"),
     stateFile: join(directory, "instance.json"),
   };
 };
@@ -139,7 +142,8 @@ export const serverEnv = (
     SLIPSTREAM_HOST: options.lan === true ? "0.0.0.0" : "127.0.0.1",
     SLIPSTREAM_PORT: String(ports.server),
     SLIPSTREAM_CONFIG_DIR: paths.configDir,
-    SLIPSTREAM_DATA_DIR: paths.dataDir,
+    SLIPSTREAM_CACHE_DIR: paths.cacheDir,
+    SLIPSTREAM_RECORDINGS_DIR: paths.recordingsDir,
     SLIPSTREAM_MDNS: options.lan === true ? "true" : "false",
     SLIPSTREAM_FREE_SPACE_FLOOR_GB: "1",
   };

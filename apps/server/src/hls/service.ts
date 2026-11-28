@@ -13,7 +13,6 @@
  * live playlist's window ends a few target durations past the live edge
  * (`LIVE_GRANT_TARGETS`), so access to a channel is checked again at least that often.
  */
-import { isAbsolute, relative, resolve } from "node:path";
 import { and, desc, eq } from "drizzle-orm";
 import { Clock, Context, Effect, Layer } from "effect";
 import { isAnchor } from "@slipstream/domain";
@@ -21,10 +20,12 @@ import { recordingPlaylist, type Segment } from "@slipstream/recorder";
 import { HlsGrant, Signing } from "../auth/signing.ts";
 import { channelSegments } from "../captures/segments.ts";
 import { Db } from "../db/client.ts";
-import { captures, segments } from "../db/schema.ts";
+import { ServerConfig } from "../config.ts";
+import { captures, recordingFileSegments, recordingFiles, segments } from "../db/schema.ts";
 import { Recorder } from "../recorder/engine.ts";
 import { loadRecording, retainedRange } from "../recordings/store.ts";
 import { channelLivePlaylist } from "./live.ts";
+import { ffmpegInput, inside, type SegmentBytes } from "./segment-input.ts";
 
 /**
  * How long playlist and segment tokens stay valid. Clients refresh a longer session through
@@ -71,6 +72,7 @@ const makeHls = Effect.gen(function* () {
   const { read, write } = yield* Db;
   const signing = yield* Signing;
   const recorder = yield* Recorder;
+  const config = yield* ServerConfig;
 
   /**
    * Segment URIs carrying a capture token limited to `window` that expires with the playlist
@@ -178,9 +180,39 @@ const makeHls = Effect.gen(function* () {
       });
     });
 
+  /** Where an evicted segment's bytes are now: in a finished recording's file that holds it. */
+  const filedBytes = (captureId: string, sequence: number) =>
+    Effect.gen(function* () {
+      const [row] = yield* read
+        .select({
+          path: recordingFiles.path,
+          offset: recordingFileSegments.offset,
+          bytes: recordingFileSegments.bytes,
+        })
+        .from(recordingFileSegments)
+        .innerJoin(
+          recordingFiles,
+          eq(recordingFiles.recordingId, recordingFileSegments.recordingId),
+        )
+        .where(
+          and(
+            eq(recordingFileSegments.captureId, captureId),
+            eq(recordingFileSegments.sequence, sequence),
+          ),
+        )
+        .limit(1)
+        .pipe(Effect.orDie);
+      if (row === undefined) return undefined;
+      const file = inside(config.recordingsDir, row.path);
+      return file === undefined
+        ? undefined
+        : ({ file, slice: { offset: row.offset, bytes: row.bytes } } satisfies SegmentBytes);
+    });
+
   /**
-   * One indexed segment: its file (if inside its capture directory), when it plays and the
-   * capture run that wrote it.
+   * One indexed segment: where its bytes are (its file in the cache, inside its capture
+   * directory, or a slice of a finished recording's file once the cache let it go), what ffmpeg
+   * opens for them, when it plays and the capture run that wrote it.
    */
   const segmentFile = (captureId: string, sequence: number) =>
     Effect.gen(function* () {
@@ -190,6 +222,7 @@ const makeHls = Effect.gen(function* () {
           startMs: segments.startMs,
           durationMs: segments.durationMs,
           runId: segments.runId,
+          evicted: segments.evicted,
           directory: captures.directory,
         })
         .from(segments)
@@ -197,21 +230,33 @@ const makeHls = Effect.gen(function* () {
         .where(and(eq(segments.captureId, captureId), eq(segments.sequence, sequence)))
         .pipe(Effect.orDie);
       if (row === undefined) return undefined;
-      const file = resolve(row.directory, row.path);
-      const inside = relative(resolve(row.directory), file);
-      if (inside.startsWith("..") || isAbsolute(inside)) return undefined;
-      return { file, startMs: row.startMs, durationMs: row.durationMs, runId: row.runId };
+      const cached = row.evicted ? undefined : inside(row.directory, row.path);
+      const bytes: SegmentBytes | undefined =
+        cached === undefined
+          ? row.evicted
+            ? yield* filedBytes(captureId, sequence)
+            : undefined
+          : { file: cached };
+      if (bytes === undefined) return undefined;
+      return {
+        ...bytes,
+        input: ffmpegInput(bytes),
+        startMs: row.startMs,
+        durationMs: row.durationMs,
+        runId: row.runId,
+      };
     });
 
   /**
-   * The file of the segment at `sequence` when the same run wrote it (its timestamps continue
-   * the neighbour's): the previous one warms up a conversion, the next one is converted ahead.
+   * The ffmpeg input of the segment at `sequence` when the same run wrote it (its timestamps
+   * continue the neighbour's): the previous one warms up a conversion, the next one is converted
+   * ahead.
    */
   const sameRunFile = (captureId: string, sequence: number, runId: string) =>
     sequence < 0
       ? Effect.succeed(undefined)
       : Effect.map(segmentFile(captureId, sequence), (segment) =>
-          segment?.runId === runId ? segment.file : undefined,
+          segment?.runId === runId ? segment.input : undefined,
         );
 
   /** The newest indexed segment of a channel, for converting the live edge ahead. */

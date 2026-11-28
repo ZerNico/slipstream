@@ -33,8 +33,12 @@ import {
   RuleRepo,
   SegmentRepo,
   Storage,
+  type StoredRecording,
   type StoredSegment,
 } from "./ports.ts";
+
+/** A recording as retention reads it: whether it has its own file yet. */
+type RetainingRecording = Recording & Pick<StoredRecording, "filed">;
 import { paddedMs, type MsRange } from "./ranges.ts";
 
 /** Recordings that share a retention policy (one rule, or one collection). */
@@ -162,37 +166,73 @@ const leavesHistory = (recording: Recording, rules: ReadonlyArray<Rule>) =>
   isRecorded(recording) &&
   !needsRepeat(recording) &&
   rules.some((rule) => rule.id === recording.ruleId && rule.skipRepeats);
+/** What a sweep does with segments: delete them, or only drop their copy in the cache. */
+export interface SegmentFates {
+  /** Nothing needs them any more: their file (if still cached) and their index entry go. */
+  readonly doomed: Array<StoredSegment>;
+  /**
+   * Only finished recordings that have their own file need them, and those files hold a copy:
+   * the cached file goes, the index entry stays so they play from the recordings' files.
+   */
+  readonly evictable: Array<StoredSegment>;
+}
+
+/** Adds `range` to what `into` keeps of `channelId`. */
+const keep = (into: Map<ChannelId, Array<MsRange>>, channelId: ChannelId, range: MsRange) =>
+  into.set(channelId, [...(into.get(channelId) ?? []), range]);
+
+/** Whether a range `into` keeps of the segment's channel overlaps the segment. */
+const covered = (into: ReadonlyMap<ChannelId, ReadonlyArray<MsRange>>, segment: StoredSegment) => {
+  const endMs = segment.startMs + segment.durationMs;
+  return (into.get(segment.channelId) ?? []).some(
+    (range) => range.startMs < endMs && segment.startMs < range.endMs,
+  );
+};
+
 /**
- * Segments no remaining recording range and no live DVR window covers (a running one, or the
- * kept buffer of a watched capture that stopped). Cancelled recordings and
- * anchors (deleted by a person, the row only holding their chain's search) retain nothing; a
- * copy a repeat replaced keeps its segments while its row lasts, for "Keep the original".
+ * Sorts segments by what still needs them. A live DVR window (a running one, or the kept buffer
+ * of a watched capture that stopped) and a recording without its own file yet keep them in the
+ * cache; a recording with its own file keeps only their index entry, when its file holds them.
+ * Cancelled recordings and anchors (deleted by a person, the row only holding their chain's
+ * search) retain nothing; a copy a repeat replaced keeps its segments while its row lasts, for
+ * "Keep the original".
  */
-export const unretainedSegments = (
+export const segmentFates = (
   segments: ReadonlyArray<StoredSegment>,
-  recordings: ReadonlyArray<Recording>,
+  recordings: ReadonlyArray<RetainingRecording>,
   windows: ReadonlyArray<LiveWindow>,
-): Array<StoredSegment> => {
-  const retained = new Map<ChannelId, Array<MsRange>>();
-  const keep = (channelId: ChannelId, range: MsRange) =>
-    retained.set(channelId, [...(retained.get(channelId) ?? []), range]);
+): SegmentFates => {
+  const cached = new Map<ChannelId, Array<MsRange>>();
+  const filed = new Map<ChannelId, Array<MsRange>>();
   for (const recording of recordings) {
     if (recording.state !== "cancelled" && !isAnchor(recording))
-      keep(recording.channelId, paddedMs(recording));
+      keep(recording.filed === true ? filed : cached, recording.channelId, paddedMs(recording));
   }
   for (const window of windows) {
-    keep(window.channelId, {
+    keep(cached, window.channelId, {
       startMs: window.fromMs,
       endMs: window.toMs ?? Number.POSITIVE_INFINITY,
     });
   }
-  return segments.filter((segment) => {
-    const endMs = segment.startMs + segment.durationMs;
-    return !(retained.get(segment.channelId) ?? []).some(
-      (range) => range.startMs < endMs && segment.startMs < range.endMs,
-    );
-  });
+  const doomed: Array<StoredSegment> = [];
+  const evictable: Array<StoredSegment> = [];
+  for (const segment of segments) {
+    if (covered(cached, segment)) continue;
+    if (segment.filed === true && covered(filed, segment)) {
+      if (segment.evicted !== true) evictable.push(segment);
+      continue;
+    }
+    doomed.push(segment);
+  }
+  return { doomed, evictable };
 };
+
+/** Segments nothing needs any more (see {@link segmentFates}). */
+export const unretainedSegments = (
+  segments: ReadonlyArray<StoredSegment>,
+  recordings: ReadonlyArray<RetainingRecording>,
+  windows: ReadonlyArray<LiveWindow>,
+): Array<StoredSegment> => segmentFates(segments, recordings, windows).doomed;
 
 /** Which retention policies apply to which recordings. */
 export class RetentionPolicies extends Context.Service<
@@ -282,6 +322,23 @@ const makeSweeper = Effect.fnUntraced(function* (options: RetentionSweeperOption
       );
     });
 
+  // A file that could not be deleted keeps its index entry as it was, so the next sweep
+  // tries again and the disk guard does not count space that never came back.
+  const removed = (segment: StoredSegment) =>
+    segment.evicted === true
+      ? Effect.succeed(true)
+      : storage.removeFile(join(segment.directory, segment.path)).pipe(
+          Effect.as(true),
+          Effect.catchTag("StorageFailed", (error) =>
+            Effect.as(
+              Effect.logWarning("Could not delete a segment file; kept for the next sweep").pipe(
+                Effect.annotateLogs({ path: error.path, error: error.message }),
+              ),
+              false,
+            ),
+          ),
+        );
+
   return RetentionSweeper.of({
     sweep: Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis;
@@ -296,31 +353,20 @@ const makeSweeper = Effect.fnUntraced(function* (options: RetentionSweeperOption
       const doomedRecordings = new Set([...expired, ...purgedHidden(recordings, now)]);
       yield* Effect.forEach(doomedRecordings, (id) => repo.remove(id), { discard: true });
       const remaining = recordings.filter((recording) => !doomedRecordings.has(recording.id));
-      const doomed = unretainedSegments(
+      const { doomed, evictable } = segmentFates(
         yield* segments.list,
         remaining,
         yield* manager.liveWindows,
       );
-      // A file that could not be deleted keeps its index entry, so the next sweep tries again
-      // and the disk guard does not count space that never came back.
-      const deleted = yield* Effect.filter(doomed, (segment) =>
-        storage.removeFile(join(segment.directory, segment.path)).pipe(
-          Effect.as(true),
-          Effect.catchTag("StorageFailed", (error) =>
-            Effect.as(
-              Effect.logWarning("Could not delete a segment file; kept for the next sweep").pipe(
-                Effect.annotateLogs({ path: error.path, error: error.message }),
-              ),
-              false,
-            ),
-          ),
-        ),
-      );
+      const deleted = yield* Effect.filter(doomed, removed);
       yield* segments.remove(deleted);
+      const evicted = yield* Effect.filter(evictable, removed);
+      yield* segments.evict(evicted);
+      const freed = [...deleted.filter((segment) => segment.evicted !== true), ...evicted];
       const report: SweepReport = {
         recordingIds: [...doomedRecordings],
-        segments: deleted.length,
-        bytes: deleted.reduce((sum, segment) => sum + segment.bytes, 0),
+        segments: freed.length,
+        bytes: freed.reduce((sum, segment) => sum + segment.bytes, 0),
       };
       if (report.recordingIds.length > 0 || report.segments > 0) {
         yield* bus.publish({ _tag: "RetentionSwept", ...report });

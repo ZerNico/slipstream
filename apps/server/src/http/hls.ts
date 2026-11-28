@@ -19,6 +19,7 @@ import { Cause, Clock, Effect, Layer, Schedule, Stream } from "effect";
 import { HttpPlatform, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { type HlsGrant, Signing } from "../auth/signing.ts";
 import { EventBus } from "../events.ts";
+import { type FileSlice } from "../hls/segment-input.ts";
 import { Hls, insideWindow, parseByteRange, scopes } from "../hls/service.ts";
 import { type HlsTarget, Playback } from "../playback/service.ts";
 import { atLiveEdge, liveStream, Transcoder } from "../transcode/service.ts";
@@ -96,42 +97,52 @@ const routeVariant = Effect.map(HttpRouter.params, (params) => params["variant"]
 const playlist = (body: string | undefined) =>
   body === undefined ? notFound : HttpServerResponse.text(body, { headers: playlistHeaders });
 
-/** Serves a file, honouring a single `Range: bytes=` request. */
-const serveFile = (path: string) =>
+/**
+ * Serves a file, or the slice of one that is the segment (inside a finished recording's file),
+ * honouring a single `Range: bytes=` request within it.
+ */
+const serveFile = (path: string, slice?: FileSlice) =>
   Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
     const platform = yield* HttpPlatform.HttpPlatform;
     const info = yield* Effect.promise(() => stat(path).catch(() => undefined));
     if (info === undefined || !info.isFile()) return notFound;
+    if (slice !== undefined && slice.offset + slice.bytes > info.size) return notFound;
+    const base = slice?.offset ?? 0;
+    const size = slice?.bytes ?? info.size;
     const headers = {
       "content-type": "video/mp2t",
       "accept-ranges": "bytes",
       // Segments never change once written; the token in the URL keeps them private.
       "cache-control": "private, max-age=86400, immutable",
     };
-    const range = parseByteRange(request.headers["range"], info.size);
+    const range = parseByteRange(request.headers["range"], size);
     if (range === "unsatisfiable") {
       return HttpServerResponse.empty({
         status: 416,
-        headers: { "content-range": `bytes */${info.size}` },
+        headers: { "content-range": `bytes */${size}` },
       });
     }
     if (range === undefined) {
       return HttpServerResponse.setHeaders(
-        yield* Effect.orDie(platform.fileResponse(path)),
+        yield* Effect.orDie(
+          slice === undefined
+            ? platform.fileResponse(path)
+            : platform.fileResponse(path, { offset: base, bytesToRead: size }),
+        ),
         headers,
       );
     }
     const response = yield* Effect.orDie(
       platform.fileResponse(path, {
         status: 206,
-        offset: range.start,
+        offset: base + range.start,
         bytesToRead: range.end - range.start + 1,
       }),
     );
     return HttpServerResponse.setHeaders(response, {
       ...headers,
-      "content-range": `bytes ${range.start}-${range.end}/${info.size}`,
+      "content-range": `bytes ${range.start}-${range.end}/${size}`,
     });
   });
 
@@ -185,7 +196,7 @@ export const HlsRoutes = Layer.effectDiscard(
       captureId: string,
       sequence: number,
       segment: {
-        readonly file: string;
+        readonly input: string;
         readonly runId: string;
         readonly startMs: number;
         readonly durationMs: number;
@@ -201,7 +212,7 @@ export const HlsRoutes = Layer.effectDiscard(
           variant,
           captureId,
           sequence,
-          file: segment.file,
+          file: segment.input,
           lookback: yield* hls.sameRunFile(captureId, sequence - 1, segment.runId),
         };
         // At the live edge everyone watching the channel the same way shares the conversion;
@@ -228,7 +239,7 @@ export const HlsRoutes = Layer.effectDiscard(
             ...request,
             sequence: sequence + 1,
             file: next,
-            lookback: segment.file,
+            lookback: segment.input,
           });
         }
         return file;
@@ -257,7 +268,7 @@ export const HlsRoutes = Layer.effectDiscard(
             variant: conversion.variant,
             captureId: newest.captureId,
             sequence: newest.sequence,
-            file: segment.file,
+            file: segment.input,
             lookback,
           });
         }
@@ -340,7 +351,7 @@ export const HlsRoutes = Layer.effectDiscard(
           // A segment token opens only the window of the playlist that linked it.
           if (!insideWindow(grant, segment)) return forbidden;
           const liveSession = yield* stillWatching(grant.u);
-          if (grant.x === undefined) return yield* serveFile(segment.file);
+          if (grant.x === undefined) return yield* serveFile(segment.file, segment.slice);
           const file = yield* converted(
             grant,
             captureId,

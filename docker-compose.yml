@@ -35,8 +35,11 @@ services:
     volumes:
       # The SQLite database must be on a real disk, never a FUSE or network share.
       - config:/config
-      # The segment store; recordings take 3-4 GB per channel-hour.
-      - data:/data
+      # Live TV buffers and recordings while they run: fast local storage (an SSD) suits it.
+      - cache:/cache
+      # Finished recordings, one file each; 3-4 GB per channel-hour. A Plex or Jellyfin library
+      # can point here.
+      - recordings:/recordings
     # Hardware encoding (docs/configuration.md#hardware-acceleration). Intel or AMD: pass the GPU
     # and add the group id that owns it on the host (`stat -c %g /dev/dri/renderD128`).
     # devices:
@@ -78,4 +81,5 @@ services:
 
 volumes:
   config:
-  data:
+  cache:
+  recordings:

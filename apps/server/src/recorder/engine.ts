@@ -581,12 +581,12 @@ export class Recorder extends Context.Service<Recorder, Effect.Success<typeof ma
   "@slipstream/server/Recorder",
 ) {
   /**
-   * The recorder over SQLite, with captures under `<dataDir>/captures`. Closing the layer stops
+   * The recorder over SQLite, with captures under `<cacheDir>/captures`. Closing the layer stops
    * every capture (ffmpeg processes are scoped).
    */
   static readonly layer = Layer.unwrap(
     Effect.map(ServerConfig, (config) => {
-      const root = join(config.dataDir, "captures");
+      const root = join(config.cacheDir, "captures");
       mkdirSync(root, { recursive: true });
       const tuning = config.recorder ?? {};
       const ports = Layer.mergeAll(
@@ -598,7 +598,7 @@ export class Recorder extends Context.Service<Recorder, Effect.Success<typeof ma
         HistoryRepoLive,
         LineupLive,
         LiveKeepPolicyLive,
-        Storage.node(config.dataDir),
+        Storage.node(config.cacheDir),
       ).pipe(Layer.provideMerge(RecorderEvents.layer));
       const manager = CaptureManager.layer({
         root,

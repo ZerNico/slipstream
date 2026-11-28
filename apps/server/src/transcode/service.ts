@@ -61,6 +61,7 @@ import {
 } from "@slipstream/domain";
 import { FfmpegRunner } from "@slipstream/recorder";
 import { ServerConfig } from "../config.ts";
+import { inputFile } from "../hls/segment-input.ts";
 import { parseSegmentProbe, probeArgs, segmentArgs } from "./args.ts";
 import type { Variant } from "./variant.ts";
 
@@ -104,9 +105,12 @@ export interface SegmentRequest {
   readonly variant: Variant;
   readonly captureId: string;
   readonly sequence: number;
-  /** The stored segment file. */
+  /**
+   * What ffmpeg opens for the stored segment: its file in the cache, or its slice of a finished
+   * recording's file (`ffmpegInput`).
+   */
   readonly file: string;
-  /** The previous segment of the same run, for warm-up and open GOPs. */
+  /** The previous segment of the same run, for warm-up and open GOPs; an ffmpeg input too. */
   readonly lookback?: string | undefined;
 }
 
@@ -179,7 +183,7 @@ const makeTranscoder = Effect.gen(function* () {
   const config = yield* ServerConfig;
   const runner = yield* FfmpegRunner;
   const scope = yield* Effect.scope;
-  const root = join(config.dataDir, "transcode");
+  const root = join(config.cacheDir, "transcode");
   const cores = availableParallelism();
 
   // Nothing cached survives a restart: the variants or the segments may have changed.
@@ -386,7 +390,7 @@ const makeTranscoder = Effect.gen(function* () {
           const source = sources.get(path);
           const purged =
             source === undefined ||
-            (await stat(source).then(
+            (await stat(inputFile(source)).then(
               () => false,
               () => true,
             ));

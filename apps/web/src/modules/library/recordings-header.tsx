@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { storageWith } from "@slipstream/api";
 import { problemChains } from "@slipstream/domain";
 import { useQueries } from "~/api/hooks.ts";
 import { formatBytes } from "~/i18n/formats.ts";
@@ -20,7 +21,8 @@ function FreeSpace({ shown }: { shown: boolean }) {
     ...queries.system(),
     placeholderData: (previous) => previous ?? keptSystem,
   });
-  const storage = system.data?.storage[0];
+  const storage =
+    system.data === undefined ? undefined : storageWith(system.data.storage, "recordings");
   return (
     <LoadingScope
       as="span"

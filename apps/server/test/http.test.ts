@@ -312,7 +312,10 @@ describe("system", () => {
       version: "0.1.8",
       timeZone: "Europe/Berlin",
       ffmpeg: { selfCheck: "pending" },
-      storage: [{ recordingsBytes: 0, bufferBytes: 0 }],
+      storage: [
+        { role: "recordings", recordingsBytes: 0, bufferBytes: 0 },
+        { role: "cache", recordingsBytes: 0, bufferBytes: 0 },
+      ],
       sources: [],
     });
     // Startup checks are off in tests, so hardware detection has not run.

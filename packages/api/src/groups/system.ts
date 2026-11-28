@@ -14,8 +14,17 @@ import {
 } from "@slipstream/domain";
 import { Authentication } from "../security.ts";
 
+/**
+ * What a storage location holds: the cache (live TV buffers, recordings while they run) or the
+ * finished recordings' files.
+ */
+export const StorageRole = Schema.Literals(["cache", "recordings"]);
+export type StorageRole = typeof StorageRole.Type;
+
 /** One storage location and how it is used. */
 export const StorageUsage = Schema.Struct({
+  /** Absent from servers that kept everything in one place. */
+  role: Schema.optionalKey(StorageRole),
   path: Schema.String,
   totalBytes: Schema.Int,
   freeBytes: Schema.Int,
@@ -26,6 +35,17 @@ export const StorageUsage = Schema.Struct({
   freeSpaceFloorBytes: Schema.Int,
 }).annotate({ identifier: "StorageUsage" });
 export type StorageUsage = typeof StorageUsage.Type;
+
+/**
+ * The location with `role`; a server that kept everything in one place answers with that one
+ * place for both.
+ */
+export const storageWith = (
+  storage: ReadonlyArray<StorageUsage>,
+  role: StorageRole,
+): StorageUsage | undefined =>
+  storage.find((entry) => entry.role === role) ??
+  (storage.some((entry) => entry.role !== undefined) ? undefined : storage[0]);
 
 /** The system page: versions, the ffmpeg self-check, storage and source health. */
 export const SystemInfo = Schema.Struct({

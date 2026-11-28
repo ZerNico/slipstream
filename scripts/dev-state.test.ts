@@ -61,7 +61,8 @@ describe("dev state", () => {
       SLIPSTREAM_PORT: String(devPorts("/work/slipstream").server),
       SLIPSTREAM_HOST: "127.0.0.1",
       SLIPSTREAM_CONFIG_DIR: "/work/slipstream/.data/dev/config",
-      SLIPSTREAM_DATA_DIR: "/work/slipstream/.data/dev/data",
+      SLIPSTREAM_CACHE_DIR: "/work/slipstream/.data/dev/cache",
+      SLIPSTREAM_RECORDINGS_DIR: "/work/slipstream/.data/dev/recordings",
       SLIPSTREAM_MDNS: "false",
     });
     expect(serverEnv({ root: "/work/slipstream", lan: true })).toMatchObject({

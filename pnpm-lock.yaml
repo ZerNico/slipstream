@@ -404,6 +404,9 @@ importers:
       '@slipstream/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@slipstream/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@slipstream/recorder':
         specifier: workspace:*
         version: link:../../packages/recorder

@@ -29,6 +29,10 @@ export interface StoredSegment extends Segment {
   readonly channelId: ChannelId;
   /** Absolute directory of its capture; `path` is relative to it. */
   readonly directory: string;
+  /** A finished recording's own file holds a copy of it. */
+  readonly filed?: boolean | undefined;
+  /** Its file left the cache; it plays only from the recording files that hold it. */
+  readonly evicted?: boolean | undefined;
 }
 
 /**
@@ -38,6 +42,11 @@ export interface StoredSegment extends Segment {
  */
 export interface StoredRecording extends Recording {
   readonly declinedBy: ReadonlyArray<UserId>;
+  /**
+   * It has its own file (it finished, and its segments were written out): it no longer needs
+   * them in the cache.
+   */
+  readonly filed?: boolean | undefined;
   /**
    * Owners a series recording added because it left its own airing out as a repeat of this one
    * (recording model §5.3), by owner: Undo after "Record series" takes back exactly these.
@@ -146,6 +155,8 @@ export class SegmentRepo extends Context.Service<
     ): Effect.Effect<ReadonlyArray<StoredSegment>>;
     readonly list: Effect.Effect<ReadonlyArray<StoredSegment>>;
     remove(segments: ReadonlyArray<StoredSegment>): Effect.Effect<void>;
+    /** Notes that these segments' files left the cache; they stay indexed. */
+    evict(segments: ReadonlyArray<StoredSegment>): Effect.Effect<void>;
   }
 >()("@slipstream/recorder/SegmentRepo") {}
 

@@ -37,12 +37,31 @@ credentials.
 
 ### Volumes
 
-| Path      | What                                                                                          | Where to put it                                                                                                                        |
-| --------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `/config` | The SQLite database, automatic backups taken before each migration (`backups/`), `secret.key` | A real local disk. **Never a FUSE or network share** (on Unraid: `/mnt/cache/appdata/...`, not `/mnt/user/...`); SQLite corrupts there |
-| `/data`   | The segment store: live TV buffers and recordings                                             | Anywhere with space; a slower array is fine                                                                                            |
+| Path          | What                                                                                          | Where to put it                                                                                                                        |
+| ------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `/config`     | The SQLite database, automatic backups taken before each migration (`backups/`), `secret.key` | A real local disk. **Never a FUSE or network share** (on Unraid: `/mnt/cache/appdata/...`, not `/mnt/user/...`); SQLite corrupts there |
+| `/cache`      | Live TV buffers (pause and rewind), recordings while they run, picture conversions, frames    | Fast local storage, e.g. an SSD (on Unraid: `/mnt/cache/appdata/slipstream/cache`)                                                     |
+| `/recordings` | Finished recordings, one `.ts` file each, in the library's folders                            | Anywhere with space; a slower array is fine. A Plex or Jellyfin library can point here                                                 |
 
 As a rough guide, a 6–8 Mbit/s channel takes 3–4 GB per hour of recording.
+
+**How much the cache holds** follows the time limits, not a size: each channel being watched
+keeps up to its rewind window (4 hours by default), and a channel nobody watches any more keeps
+its kept buffer (1 hour by default, Settings › Recording › Live TV). A running recording stays in
+the cache until it ends; within a minute after that its file is written to `/recordings` and the
+cache lets it go. Below the free-space floor (`SLIPSTREAM_FREE_SPACE_FLOOR_GB`, measured on the
+cache), kept buffers go first, then rewind windows shrink. Running recordings are never cut.
+
+**Recording files** are named like the recording's place in the library ("Collections &
+shows"), e.g. `Formel 1/2026/Qualifying - GP Katar.ts`; a second recording with the same name
+gets ` (2)`. They are plain MPEG-TS, the stream as broadcast, nothing converted. Deleting a
+recording in Slipstream deletes its file.
+
+**Upgrading from a single `/data` volume:** keep `/data` mounted where it was and add `/cache`
+and `/recordings`. Recordings made before get their files on the first start (this takes a
+while for a large library, the server keeps working meanwhile); new captures go to `/cache`.
+Once `/data` holds no more `.ts` files (old buffers and the copies of filed recordings are
+deleted by the usual cleanup, within a day), remove that volume.
 
 ### Hardware acceleration
 
@@ -101,11 +120,12 @@ where they differ from running the server directly.
 | `SLIPSTREAM_HOST`                | `0.0.0.0`                                              | Address the HTTP server binds to                                                                                                                                                                                  |
 | `SLIPSTREAM_PORT`                | `8080`                                                 | Port for the web app, API and HLS                                                                                                                                                                                 |
 | `SLIPSTREAM_CONFIG_DIR`          | `.data/config` [`/config`]                             | Database, its backups and `secret.key`                                                                                                                                                                            |
-| `SLIPSTREAM_DATA_DIR`            | `.data/data` [`/data`]                                 | The segment store                                                                                                                                                                                                 |
+| `SLIPSTREAM_CACHE_DIR`           | `.data/cache` [`/cache`]                               | Live TV buffers, recordings while they run, picture conversions and frames. Older setups' `SLIPSTREAM_DATA_DIR` counts as this when it is unset                                                                   |
+| `SLIPSTREAM_RECORDINGS_DIR`      | `.data/recordings` [`/recordings`]                     | Finished recordings, one `.ts` file each                                                                                                                                                                          |
 | `SLIPSTREAM_WEB_DIR`             | unset: API only [`/app/apps/web/dist`]                 | A built web app to serve, with fallback to `index.html` for client-side routes                                                                                                                                    |
 | `SLIPSTREAM_FFMPEG`              | `ffmpeg` on `PATH` [`/usr/lib/jellyfin-ffmpeg/ffmpeg`] | ffmpeg for captures, the self-check and hardware detection                                                                                                                                                        |
 | `SLIPSTREAM_FFPROBE`             | next to `SLIPSTREAM_FFMPEG`, else `ffprobe`            | ffprobe for stream information                                                                                                                                                                                    |
-| `SLIPSTREAM_FREE_SPACE_FLOOR_GB` | `20`                                                   | Free space to keep on the segment store. Below it, live TV buffers shrink first, then retention runs early. Running recordings are never cut                                                                      |
+| `SLIPSTREAM_FREE_SPACE_FLOOR_GB` | `20`                                                   | Free space to keep on the cache. Below it, live TV buffers shrink first, then retention runs early. Running recordings are never cut                                                                              |
 | `SLIPSTREAM_MDNS`                | `true` [`false`]                                       | Announce `_slipstream._tcp` on the local network so the Android app finds the server. In Docker this only works with host networking; see [Finding the server on the network](#finding-the-server-on-the-network) |
 | `SLIPSTREAM_STARTUP_CHECKS`      | `true`                                                 | Run the ffmpeg self-check and hardware encoder detection in the background at startup                                                                                                                             |
 

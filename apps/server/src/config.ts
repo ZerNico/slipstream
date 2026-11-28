@@ -50,8 +50,14 @@ export interface ServerSettings {
   readonly port: number;
   /** SQLite database, its pre-migration backups, and other small state. */
   readonly configDir: string;
-  /** The segment store. */
-  readonly dataDir: string;
+  /**
+   * The working storage: live TV buffers, recordings while they run, picture conversions and
+   * artwork frames. Fast local storage (an SSD) suits it; what it holds is either short-lived or
+   * moves on to `recordingsDir`.
+   */
+  readonly cacheDir: string;
+  /** Finished recordings, one `.ts` file each, in the library's folder layout. */
+  readonly recordingsDir: string;
   /** How people reach the server, e.g. `https://tv.example.com`; used for links and cookies. */
   readonly publicUrl: string | undefined;
   /** Proxies whose `X-Forwarded-*` headers are believed. Empty trusts nobody. */
@@ -66,7 +72,7 @@ export interface ServerSettings {
   readonly ffmpegPath: string;
   /** The ffprobe binary, for stream information. */
   readonly ffprobePath: string;
-  /** Free space the disk guard keeps on the segment store: DVR windows shrink first, then retention. */
+  /** Free space the disk guard keeps in the cache: DVR windows shrink first, then retention. */
   readonly freeSpaceFloorBytes: number;
   /** Announce the server on the local network (mDNS / DNS-SD `_slipstream._tcp`). */
   readonly advertise: boolean;
@@ -119,7 +125,12 @@ const fromEnv = () =>
     configDir: Config.NonEmptyString("SLIPSTREAM_CONFIG_DIR").pipe(
       Config.withDefault(".data/config"),
     ),
-    dataDir: Config.NonEmptyString("SLIPSTREAM_DATA_DIR").pipe(Config.withDefault(".data/data")),
+    cacheDir: optional(Config.NonEmptyString("SLIPSTREAM_CACHE_DIR")),
+    // Before the cache and the recordings had their own directories, one held both.
+    legacyDataDir: optional(Config.NonEmptyString("SLIPSTREAM_DATA_DIR")),
+    recordingsDir: Config.NonEmptyString("SLIPSTREAM_RECORDINGS_DIR").pipe(
+      Config.withDefault(".data/recordings"),
+    ),
     publicUrl: optional(Config.schema(PublicUrl, "SLIPSTREAM_PUBLIC_URL")),
     trustedProxies: Config.schema(ProxyList, "SLIPSTREAM_TRUSTED_PROXIES").pipe(
       Config.withDefault(""),
@@ -140,7 +151,8 @@ const fromEnv = () =>
       host: raw.host,
       port: raw.port,
       configDir: resolve(raw.configDir),
-      dataDir: resolve(raw.dataDir),
+      cacheDir: resolve(raw.cacheDir ?? raw.legacyDataDir ?? ".data/cache"),
+      recordingsDir: resolve(raw.recordingsDir),
       publicUrl: raw.publicUrl,
       trustedProxies: parseProxies(raw.trustedProxies),
       webDir: raw.webDir === undefined ? undefined : resolve(raw.webDir),

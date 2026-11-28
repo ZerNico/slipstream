@@ -77,7 +77,7 @@ const brightness = async (file: string) => {
 /** A completed recording on the test channel whose frame window holds one segment. */
 const seedRecording = async (id: string, startMs: number, kind: "picture" | "black") => {
   const captureId = `capture-${id}`;
-  const directory = join(server.root, "data", "captures", captureId);
+  const directory = join(server.root, "cache", "captures", captureId);
   mkdirSync(directory, { recursive: true });
   const segmentPath = "000001.ts";
   if (kind === "picture") await segmentFile(join(directory, segmentPath), 3, 5);
@@ -165,7 +165,7 @@ describe.skipIf(!hasFfmpeg)("frame grabs", () => {
     const frameAt = await seedRecording("with-picture", start, "picture");
     await grab();
 
-    expect(await brightness(framePath(join(server.root, "data"), "with-picture"))).toBeGreaterThan(
+    expect(await brightness(framePath(join(server.root, "cache"), "with-picture"))).toBeGreaterThan(
       24,
     );
     const frame = await fetch(`${server.url}/api/artwork/frames/with-picture?v=${frameAt}`, {

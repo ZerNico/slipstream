@@ -69,20 +69,21 @@ COPY --from=build /repo/packages packages
 COPY --from=build /repo/tools tools
 COPY --from=build /repo/apps/server apps/server
 COPY --from=build /repo/apps/web/dist apps/web/dist
-RUN mkdir -p /config /data && chown node:node /config /data
+RUN mkdir -p /config /cache /recordings && chown node:node /config /cache /recordings
 # PATH: the fake source (and a shell in the container) runs `ffmpeg`, `ffprobe` and `vainfo`.
 ENV NODE_ENV=production \
     SLIPSTREAM_HOST=0.0.0.0 \
     SLIPSTREAM_PORT=8080 \
     SLIPSTREAM_CONFIG_DIR=/config \
-    SLIPSTREAM_DATA_DIR=/data \
+    SLIPSTREAM_CACHE_DIR=/cache \
+    SLIPSTREAM_RECORDINGS_DIR=/recordings \
     SLIPSTREAM_WEB_DIR=/app/apps/web/dist \
     SLIPSTREAM_FFMPEG=/usr/lib/jellyfin-ffmpeg/ffmpeg \
     SLIPSTREAM_FFPROBE=/usr/lib/jellyfin-ffmpeg/ffprobe \
     PATH=/usr/lib/jellyfin-ffmpeg:$PATH \
     SLIPSTREAM_MDNS=false
 USER node
-VOLUME ["/config", "/data"]
+VOLUME ["/config", "/cache", "/recordings"]
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD ["node", "-e", "fetch(`http://127.0.0.1:${process.env.SLIPSTREAM_PORT}/api/health`).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]

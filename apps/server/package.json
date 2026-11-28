@@ -19,6 +19,7 @@
     "@effect/sql-sqlite-node": "catalog:",
     "@slipstream/api": "workspace:*",
     "@slipstream/domain": "workspace:*",
+    "@slipstream/i18n": "workspace:*",
     "@slipstream/recorder": "workspace:*",
     "@slipstream/sources": "workspace:*",
     "bonjour-service": "1.4.4",

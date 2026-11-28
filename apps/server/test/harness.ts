@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { Context, Duration, Effect, Exit, Layer, References, Scope } from "effect";
 import { HttpServer } from "effect/http";
 import { OnlineArtwork } from "../src/artwork/online-artwork.ts";
+import { writeRecordingFiles } from "../src/recordings/files.ts";
 import { ServerConfig, type ServerSettings } from "../src/config.ts";
 import { Db, type DbShape } from "../src/db/client.ts";
 import { makeServer } from "../src/server.ts";
@@ -22,6 +23,8 @@ export interface TestServer {
   readonly run: <A, E>(effect: Effect.Effect<A, E>) => Promise<A>;
   /** Runs one online artwork pass now instead of waiting for the background schedule. */
   readonly lookUpOnlineArtwork: () => Promise<void>;
+  /** Writes finished recordings' files (and deletes orphans) now instead of every minute. */
+  readonly writeRecordingFiles: () => Promise<void>;
   readonly close: () => Promise<void>;
 }
 
@@ -58,6 +61,13 @@ export const startTestServer = async (
           Context.get(context, OnlineArtwork)
             .pass({ lookups: 1000, gap: Duration.zero })
             .pipe(Effect.provideService(References.MinimumLogLevel, "Error")),
+        ),
+      writeRecordingFiles: () =>
+        Effect.runPromise(
+          writeRecordingFiles.pipe(
+            Effect.provideContext(context),
+            Effect.provideService(References.MinimumLogLevel, "Error"),
+          ),
         ),
       close,
     };

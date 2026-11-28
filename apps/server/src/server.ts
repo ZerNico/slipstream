@@ -20,6 +20,7 @@ import { HttpApiBuilder } from "effect/http-api";
 import { SlipstreamApi } from "@slipstream/api";
 import { M3uXmltvSource } from "@slipstream/sources";
 import { FrameGrabber } from "./artwork/frames.ts";
+import { RecordingFileWriter } from "./recordings/files.ts";
 import { OnlineArtwork, OnlineArtworkWorker } from "./artwork/online-artwork.ts";
 import { Artwork } from "./artwork/service.ts";
 import { RateLimiter } from "./auth/rate-limit.ts";
@@ -260,6 +261,7 @@ export const makeServer = () =>
     HttpLive,
     SourceScheduler,
     FrameGrabber,
+    RecordingFileWriter,
     OnlineArtworkWorker,
     AdvertiseLive,
     ConfigWarnings,

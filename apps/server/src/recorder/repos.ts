@@ -62,6 +62,7 @@ import {
   captures,
   channelStreams,
   recordingDeclines,
+  recordingFileSegments,
   recordingLabels,
   recordingOwners,
   recordings,
@@ -181,10 +182,12 @@ const forRecorder = (stored: {
   readonly recording: Recording;
   readonly declinedBy: StoredRecording["declinedBy"];
   readonly ownersAddedBy: NonNullable<StoredRecording["ownersAddedBy"]>;
+  readonly filed: boolean;
 }): StoredRecording => ({
   ...stored.recording,
   declinedBy: stored.declinedBy,
   ownersAddedBy: stored.ownersAddedBy,
+  filed: stored.filed,
 });
 
 /**
@@ -310,6 +313,7 @@ export const HistoryRepoLive = Layer.effect(
 type SegmentRow = { readonly segment: typeof segments.$inferSelect } & {
   readonly channelId: string;
   readonly directory: string;
+  readonly filed: number;
 };
 
 const toStoredSegment = (row: SegmentRow): StoredSegment => ({
@@ -322,6 +326,8 @@ const toStoredSegment = (row: SegmentRow): StoredSegment => ({
   path: row.segment.path,
   channelId: ChannelId.make(row.channelId),
   directory: row.directory,
+  filed: row.filed !== 0,
+  evicted: row.segment.evicted,
 });
 
 const SEGMENT_DELETE_BATCH = 400;
@@ -339,7 +345,12 @@ export const SegmentRepoLive = Layer.effect(
 
     const selectSegments = (where: SQL | undefined) =>
       read
-        .select({ segment: segments, channelId: captures.channelId, directory: captures.directory })
+        .select({
+          segment: segments,
+          channelId: captures.channelId,
+          directory: captures.directory,
+          filed: sql<number>`EXISTS (SELECT 1 FROM ${recordingFileSegments} WHERE ${recordingFileSegments.captureId} = ${segments.captureId} AND ${recordingFileSegments.sequence} = ${segments.sequence})`,
+        })
         .from(segments)
         .innerJoin(captures, eq(captures.id, segments.captureId))
         .where(where)
@@ -458,6 +469,24 @@ export const SegmentRepoLive = Layer.effect(
               ),
             ),
           );
+        }).pipe(Effect.orDie),
+      evict: (evicted) =>
+        Effect.gen(function* () {
+          for (const batch of chunks(evicted, SEGMENT_DELETE_BATCH)) {
+            yield* write
+              .update(segments)
+              .set({ evicted: true })
+              .where(
+                or(
+                  ...batch.map((segment) =>
+                    and(
+                      eq(segments.captureId, segment.captureId),
+                      eq(segments.sequence, segment.sequence),
+                    ),
+                  ),
+                ),
+              );
+          }
         }).pipe(Effect.orDie),
     });
   }),
