@@ -135,7 +135,11 @@ order into one MPEG-TS file under `$SLIPSTREAM_RECORDINGS_DIR`, named like its l
 with each segment's byte range in `recording_file_segments`. Retention then lets the segments go
 from the cache but keeps their index (`segments.evicted`); they play from the file, and
 conversions and frame grabs read their slice of it (ffmpeg's `subfile` protocol). The file goes
-when its recording does.
+when its recording does. A file joining several capture runs has each later run's timestamps
+moved to continue the one before (`src/recordings/timestamps.ts`; PTS, DTS and PCR rewritten in
+place, so byte ranges stay), by a shift stored per run in `run_shifts` so a segment has the same
+bytes in every file. Playlists mark a discontinuity where they switch between the cache and a
+file.
 
 The recorder reports capture states in the domain's words (`starting`, `running`,
 `reconnecting`, `stopped`, `failed`); `failed` is a channel left without a stream, which waits for

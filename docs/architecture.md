@@ -85,6 +85,8 @@ This is the core idea; most features fall out of it.
   in the recordings directory, named like its library path, with each segment's byte range
   indexed. The cache then lets those segments go but keeps their index entries; they play from
   the file (a slice of it per segment), so playlists, conversions and frame grabs work as before.
+  Where a file joins several capture runs, later runs' timestamps are moved to continue the
+  earlier ones (same byte layout), so other players see one continuous recording.
   The cache (fast storage) holds only live buffers and running recordings; the recordings
   directory (any disk, a Plex or Jellyfin library can point at it) only finished ones.
 - **Retention** deletes finished recordings under each series recording's or collection's policy,

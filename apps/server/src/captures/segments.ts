@@ -10,10 +10,19 @@ import type { Segment } from "@slipstream/recorder";
 import type { Database, Transaction } from "../db/client.ts";
 import { captures, segments } from "../db/schema.ts";
 
+/**
+ * The run a segment plays as. One that plays from a recording's file is a run of its own: the
+ * file may have moved its timestamps (`recordings/timestamps.ts`), so where a playlist switches
+ * between the cache and a file it marks a discontinuity, and a conversion never warms up across
+ * the switch.
+ */
+export const playbackRun = (runId: string, evicted: boolean): string =>
+  evicted ? `${runId}/file` : runId;
+
 /** A segment row as the recorder's playlist functions take it. */
 export const toSegment = (row: typeof segments.$inferSelect): Segment => ({
   captureId: row.captureId,
-  runId: row.runId,
+  runId: playbackRun(row.runId, row.evicted),
   sequence: row.sequence,
   startMs: row.startMs,
   durationMs: row.durationMs,

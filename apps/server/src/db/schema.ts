@@ -619,6 +619,21 @@ export const recordingFiles = table("recording_files", {
   path: text().notNull(),
   bytes: integer().notNull(),
   createdAt: millis().notNull(),
+  /**
+   * Whether its runs' timestamps are moved by their `runShifts` (files from before that are
+   * moved once, in place).
+   */
+  retimed: flag().notNull().default(false),
+});
+
+/**
+ * How far a capture run's timestamps are moved (90 kHz ticks, modulo 2^33) in every recording
+ * file that holds its segments, so a file joining several runs plays on without jumping back.
+ * Set by the first file that needs it and the same in every file after (`recordings/files.ts`).
+ */
+export const runShifts = table("run_shifts", {
+  runId: text().primaryKey(),
+  ticks: integer().notNull(),
 });
 
 /** Where each segment of a recording's file sits in it, so it plays from there. */

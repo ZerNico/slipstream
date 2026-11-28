@@ -5,7 +5,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { eq } from "drizzle-orm";
+import { and, eq, gte } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { storeStreamInfo } from "../src/db/codec.ts";
@@ -148,15 +148,8 @@ describe("recording files", () => {
     expect((await fileRows()).files).toHaveLength(1);
   });
 
-  it("plays a segment from the recording's file once the cache let it go", async () => {
-    // What retention does once the recording has its file.
-    rmSync(directory, { recursive: true, force: true });
-    await server.run(
-      server.db.write
-        .update(segments)
-        .set({ evicted: true })
-        .where(eq(segments.captureId, "capture-1")),
-    );
+  /** The playlist of the recording, and the URL it was fetched from. */
+  const recordingPlaylist = async () => {
     const session = await admin.request("POST", "/api/playback/sessions", {
       source: { _tag: "Recording", recordingId },
       capabilities: {
@@ -170,7 +163,36 @@ describe("recording files", () => {
     });
     expect(session.status).toBe(200);
     const playlistUrl = new URL((session.json as { playlistUrl: string }).playlistUrl, server.url);
-    const playlist = await (await fetch(playlistUrl)).text();
+    return { playlistUrl, playlist: await (await fetch(playlistUrl)).text() };
+  };
+
+  it("marks where a recording switches from the cache to its file", async () => {
+    // The cache let the later half go; the file may have moved its timestamps.
+    await server.run(
+      server.db.write
+        .update(segments)
+        .set({ evicted: true })
+        .where(and(eq(segments.captureId, "capture-1"), gte(segments.sequence, 2))),
+    );
+    const { playlist } = await recordingPlaylist();
+    const lines = playlist.split("\n");
+    const marker = lines.indexOf("#EXT-X-DISCONTINUITY");
+    expect(lines.filter((line) => line === "#EXT-X-DISCONTINUITY")).toHaveLength(1);
+    expect(lines.slice(marker).find((line) => line.startsWith("../seg/"))).toMatch(
+      /^\.\.\/seg\/capture-1\/2\.ts/u,
+    );
+  });
+
+  it("plays a segment from the recording's file once the cache let it go", async () => {
+    // What retention does once the recording has its file.
+    rmSync(directory, { recursive: true, force: true });
+    await server.run(
+      server.db.write
+        .update(segments)
+        .set({ evicted: true })
+        .where(eq(segments.captureId, "capture-1")),
+    );
+    const { playlistUrl, playlist } = await recordingPlaylist();
     const links = playlist.split("\n").filter((line) => line.startsWith("../seg/"));
     expect(links).toHaveLength(segmentCount);
 

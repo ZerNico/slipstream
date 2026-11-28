@@ -13,12 +13,12 @@
  * live playlist's window ends a few target durations past the live edge
  * (`LIVE_GRANT_TARGETS`), so access to a channel is checked again at least that often.
  */
-import { and, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { Clock, Context, Effect, Layer } from "effect";
 import { isAnchor } from "@slipstream/domain";
 import { recordingPlaylist, type Segment } from "@slipstream/recorder";
 import { HlsGrant, Signing } from "../auth/signing.ts";
-import { channelSegments } from "../captures/segments.ts";
+import { channelSegments, playbackRun } from "../captures/segments.ts";
 import { Db } from "../db/client.ts";
 import { ServerConfig } from "../config.ts";
 import { captures, recordingFileSegments, recordingFiles, segments } from "../db/schema.ts";
@@ -200,6 +200,7 @@ const makeHls = Effect.gen(function* () {
             eq(recordingFileSegments.sequence, sequence),
           ),
         )
+        .orderBy(asc(recordingFiles.createdAt), asc(recordingFiles.recordingId))
         .limit(1)
         .pipe(Effect.orDie);
       if (row === undefined) return undefined;
@@ -243,7 +244,7 @@ const makeHls = Effect.gen(function* () {
         input: ffmpegInput(bytes),
         startMs: row.startMs,
         durationMs: row.durationMs,
-        runId: row.runId,
+        runId: playbackRun(row.runId, row.evicted),
       };
     });
 

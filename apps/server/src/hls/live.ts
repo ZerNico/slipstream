@@ -188,7 +188,8 @@ export const channelLivePlaylist = (
       )
       .orderBy(asc(segments.startMs), asc(captures.startedAt), asc(segments.sequence))
       .pipe(Effect.orDie);
-    const window = rows.map((row) => toSegment(row.segment));
+    // By capture run as written, as `breaksIn` counts them for the numbering of later captures.
+    const window = rows.map((row) => ({ ...toSegment(row.segment), runId: row.segment.runId }));
     const first = window[0];
     if (first === undefined) return undefined;
     const numbering = new Map<string, Numbering>();
