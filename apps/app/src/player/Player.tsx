@@ -283,11 +283,15 @@ const PlayerBody = ({ onRetry }: { readonly onRetry: () => void }) => {
   useEffect(() => {
     recordingStateRef.current = recordingState;
   }, [recordingState]);
-  // A renewed playlist URL (before the token expires, or after the server refused it) reloads
-  // the stream: note where playback was, and go back there once the new playlist has loaded.
-  // Live stays live; anywhere else keeps its position.
+  // A renewed playlist URL (token expiry, a refusal) reloads the stream where playback was; live
+  // stays live. The URL goes to the player with its `startPosition`: without one the playlist
+  // starts at its beginning, which showed for a second before the seek back.
   const uri = session._tag === "Ready" ? session.session.uri : undefined;
   const shownUri = useRef(uri);
+  const [loading, setLoading] = useState<{
+    readonly uri: string | undefined;
+    readonly startMs?: number;
+  }>({ uri });
   const restore = useRef<{ readonly live: boolean; readonly seconds: number } | undefined>(
     undefined,
   );
@@ -296,15 +300,25 @@ const PlayerBody = ({ onRetry }: { readonly onRetry: () => void }) => {
     const previous = shownUri.current;
     shownUri.current = uri;
     const last = progressRef.current;
-    if (uri === undefined || previous === undefined || uri === previous || last === undefined) {
+    if (
+      uri === undefined ||
+      previous === undefined ||
+      uri === previous ||
+      last === undefined ||
+      !initialSeekDone.current
+    ) {
+      // Only a new URL changes the source: a new one reloads the stream.
+      setLoading((current) => (current.uri === uri ? current : { uri }));
       return;
     }
-    if (!initialSeekDone.current) return;
     const hasLiveEdge =
       target?._tag === "Live" ||
       (target?._tag === "Recording" && recordingStateRef.current === "recording");
-    restore.current = { live: hasLiveEdge && isAtLive(last), seconds: last.currentTime };
+    const live = hasLiveEdge && isAtLive(last);
+    restore.current = { live, seconds: last.currentTime };
     reloaded.current = false;
+    // Live starts at its edge by itself.
+    setLoading(live ? { uri } : { uri, startMs: Math.round(last.currentTime * 1000) });
   }, [uri, target]);
 
   const saver = useRef<ProgressSaver | undefined>(undefined);
@@ -633,7 +647,10 @@ const PlayerBody = ({ onRetry }: { readonly onRetry: () => void }) => {
         picture?.kind === "outside" ? picture.uri : undefined,
       );
   const source = {
-    uri: session.session.uri,
+    uri: loading.uri ?? session.session.uri,
+    ...(loading.uri === undefined || loading.startMs === undefined
+      ? {}
+      : { startPosition: loading.startMs }),
     type: "m3u8",
     ...(metadata === undefined ? {} : { metadata }),
   };
