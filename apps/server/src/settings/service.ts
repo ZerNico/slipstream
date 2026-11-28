@@ -13,7 +13,6 @@ import {
   InvalidInput,
   NotFound,
   PlaybackSettings,
-  type PlaybackSettingsUpdate,
   RecordingSettings,
   type InputProblem,
 } from "@slipstream/api";
@@ -24,7 +23,6 @@ import {
   initialExtraTimeDefaults,
   initialLiveKeep,
   LiveKeep,
-  PictureConversionLimit,
   type User,
 } from "@slipstream/domain";
 import { requireAdmin } from "../auth/service.ts";
@@ -44,16 +42,8 @@ export const initialRecordingSettings: RecordingSettings = {
   artworkOrder: defaultArtworkOrder,
 };
 
-/**
- * The stored part of the playback settings; `detected` comes from the hardware probe. A value
- * saved before "Simultaneous picture conversions" existed reads as its default.
- */
-const StoredPlayback = PlaybackSettings.mapFields(({ detected: _detected, ...rest }) => ({
-  ...rest,
-  pictureConversions: PictureConversionLimit.pipe(
-    Schema.withDecodingDefaultKey(Effect.succeed(defaultPictureConversionLimit)),
-  ),
-}));
+/** The stored part of the playback settings; `detected` comes from the hardware probe. */
+const StoredPlayback = PlaybackSettings.mapFields(({ detected: _detected, ...rest }) => rest);
 type StoredPlayback = typeof StoredPlayback.Type;
 
 /**
@@ -195,18 +185,12 @@ const makeSettings = Effect.gen(function* () {
 
   const savePlayback = Effect.fn("Settings.savePlayback")(function* (
     actor: User,
-    input: PlaybackSettingsUpdate,
+    input: PlaybackSettings,
   ) {
     yield* requireAdmin(actor);
-    // The probe's result belongs to the server; a client cannot overwrite it. An app that does
-    // not know "Simultaneous picture conversions" yet keeps the stored value.
-    const { detected: _ignored, pictureConversions, ...rest } = input;
-    const kept =
-      pictureConversions ?? readStoredPlayback(yield* stored(PLAYBACK_KEY)).pictureConversions;
-    yield* store(
-      PLAYBACK_KEY,
-      Schema.encodeSync(StoredPlaybackJson)({ ...rest, pictureConversions: kept }),
-    );
+    // The probe's result belongs to the server; a client cannot overwrite it.
+    const { detected: _ignored, ...rest } = input;
+    yield* store(PLAYBACK_KEY, Schema.encodeSync(StoredPlaybackJson)(rest));
     return yield* playback;
   });
 

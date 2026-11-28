@@ -125,9 +125,7 @@ const fromEnv = () =>
     configDir: Config.NonEmptyString("SLIPSTREAM_CONFIG_DIR").pipe(
       Config.withDefault(".data/config"),
     ),
-    cacheDir: optional(Config.NonEmptyString("SLIPSTREAM_CACHE_DIR")),
-    // Before the cache and the recordings had their own directories, one held both.
-    legacyDataDir: optional(Config.NonEmptyString("SLIPSTREAM_DATA_DIR")),
+    cacheDir: Config.NonEmptyString("SLIPSTREAM_CACHE_DIR").pipe(Config.withDefault(".data/cache")),
     recordingsDir: Config.NonEmptyString("SLIPSTREAM_RECORDINGS_DIR").pipe(
       Config.withDefault(".data/recordings"),
     ),
@@ -151,7 +149,7 @@ const fromEnv = () =>
       host: raw.host,
       port: raw.port,
       configDir: resolve(raw.configDir),
-      cacheDir: resolve(raw.cacheDir ?? raw.legacyDataDir ?? ".data/cache"),
+      cacheDir: resolve(raw.cacheDir),
       recordingsDir: resolve(raw.recordingsDir),
       publicUrl: raw.publicUrl,
       trustedProxies: parseProxies(raw.trustedProxies),

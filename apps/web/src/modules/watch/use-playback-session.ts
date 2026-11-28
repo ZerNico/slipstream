@@ -143,7 +143,7 @@ export function usePlaybackSession(
     session,
     /** The server's refusal, for the player to explain. */
     refusal: query.data !== undefined && !isSession(query.data) ? query.data : undefined,
-    /** Reports a new speed or quality. A server without the endpoint keeps the session as is. */
+    /** Reports a new speed or quality. */
     update: async (patch: PlaybackSessionUpdate): Promise<void> => {
       // Not fatal when it fails: the stream keeps playing as it was.
       await send(patch);

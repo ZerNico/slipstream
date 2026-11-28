@@ -57,12 +57,6 @@ shows"), e.g. `Formel 1/2026/Qualifying - GP Katar.ts`; a second recording with 
 gets ` (2)`. They are plain MPEG-TS, the stream as broadcast, nothing converted. Deleting a
 recording in Slipstream deletes its file.
 
-**Upgrading from a single `/data` volume:** keep `/data` mounted where it was and add `/cache`
-and `/recordings`. Recordings made before get their files on the first start (this takes a
-while for a large library, the server keeps working meanwhile); new captures go to `/cache`.
-Once `/data` holds no more `.ts` files (old buffers and the copies of filed recordings are
-deleted by the usual cleanup, within a day), remove that volume.
-
 ### Hardware acceleration
 
 Slipstream detects hardware encoders (NVIDIA NVENC, Intel Quick Sync, VAAPI) at startup with a
@@ -120,7 +114,7 @@ where they differ from running the server directly.
 | `SLIPSTREAM_HOST`                | `0.0.0.0`                                              | Address the HTTP server binds to                                                                                                                                                                                  |
 | `SLIPSTREAM_PORT`                | `8080`                                                 | Port for the web app, API and HLS                                                                                                                                                                                 |
 | `SLIPSTREAM_CONFIG_DIR`          | `.data/config` [`/config`]                             | Database, its backups and `secret.key`                                                                                                                                                                            |
-| `SLIPSTREAM_CACHE_DIR`           | `.data/cache` [`/cache`]                               | Live TV buffers, recordings while they run, picture conversions and frames. Older setups' `SLIPSTREAM_DATA_DIR` counts as this when it is unset                                                                   |
+| `SLIPSTREAM_CACHE_DIR`           | `.data/cache` [`/cache`]                               | Live TV buffers, recordings while they run, picture conversions and frames                                                                                                                                        |
 | `SLIPSTREAM_RECORDINGS_DIR`      | `.data/recordings` [`/recordings`]                     | Finished recordings, one `.ts` file each                                                                                                                                                                          |
 | `SLIPSTREAM_WEB_DIR`             | unset: API only [`/app/apps/web/dist`]                 | A built web app to serve, with fallback to `index.html` for client-side routes                                                                                                                                    |
 | `SLIPSTREAM_FFMPEG`              | `ffmpeg` on `PATH` [`/usr/lib/jellyfin-ffmpeg/ffmpeg`] | ffmpeg for captures, the self-check and hardware detection                                                                                                                                                        |
@@ -186,8 +180,8 @@ Keep the two together: a restored database without its `secret.key` cannot read 
 credentials. `secret.key` is as sensitive as the credentials it protects; the server creates both
 readable by its own user only.
 
-`/data` holds the recordings themselves. Back it up if you want to keep them; losing it loses
-recordings but nothing else.
+`/recordings` holds the recordings themselves. Back it up if you want to keep them; losing it
+loses recordings but nothing else. `/cache` needs no backup.
 
 ## Development
 
