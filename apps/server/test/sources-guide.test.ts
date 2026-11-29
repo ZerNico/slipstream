@@ -452,13 +452,15 @@ describe("rules and recordings", () => {
     const created = await admin.request("POST", "/api/rules", weatherRule());
     expect(created.status).toBe(200);
     const ruleId = (created.json as { id: string }).id;
-    const recordings = (await admin.request("GET", `/api/recordings?ruleId=${ruleId}`))
-      .json as Array<{
-      title: string;
-      state: string;
-      group: { source: string; folders: Array<{ _tag: string; text?: string }> };
-      padding: { beforeMinutes: number; afterMinutes: number };
-    }>;
+    const recordings = (
+      (await admin.request("GET", "/api/recordings")).json as Array<{
+        ruleId?: string;
+        title: string;
+        state: string;
+        group: { source: string; folders: Array<{ _tag: string; text?: string }> };
+        padding: { beforeMinutes: number; afterMinutes: number };
+      }>
+    ).filter((recording) => recording.ruleId === ruleId);
     expect(recordings.length).toBeGreaterThan(10);
     expect(recordings.every((recording) => recording.title === "Wetter")).toBe(true);
     expect(recordings.some((recording) => recording.state === "scheduled")).toBe(true);
@@ -498,14 +500,15 @@ describe("rules and recordings", () => {
     expect(created.status).toBe(200);
     collectionId = (created.json as { id: string }).id;
     const inCollection = (
-      await admin.request("GET", `/api/recordings?collectionId=${collectionId}`)
-    ).json as Array<{
-      placement: {
-        collectionId: string;
-        reason: string;
-        criteria: Array<{ _tag: string; value?: string }>;
-      };
-    }>;
+      (await admin.request("GET", "/api/recordings")).json as Array<{
+        group: { collectionId?: string };
+        placement: {
+          collectionId: string;
+          reason: string;
+          criteria: Array<{ _tag: string; value?: string }>;
+        };
+      }>
+    ).filter((recording) => recording.group.collectionId === collectionId);
     expect(inCollection.length).toBeGreaterThan(0);
     expect(inCollection[0]?.placement).toMatchObject({
       collectionId,

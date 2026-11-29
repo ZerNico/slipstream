@@ -9,7 +9,7 @@ import {
   type StreamLimitReason,
 } from "@slipstream/api";
 import { ChannelId, epochMs, HOUR, PlaybackSessionId, SourceId } from "@slipstream/domain";
-import { type MockContext, notFound, now } from "./context.ts";
+import { type MockContext, notFound, notInMock, now } from "./context.ts";
 
 /**
  * Watching this channel live or from the start finds every watching stream of the source in
@@ -90,18 +90,7 @@ export const playbackGroup = (ctx: MockContext) => {
           playbackSessions.delete(params.playbackSessionId);
         }),
       )
-      .handle("state", ({ params }) =>
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          const found = data.playback.find(
-            (state) =>
-              state.userId === user.id &&
-              state.target._tag === "Recording" &&
-              state.target.recordingId === params.recordingId,
-          );
-          return found ?? (yield* notFound("recording", params.recordingId));
-        }),
-      )
+      .handle("state", () => notInMock)
       .handle("saveState", ({ payload }) =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;

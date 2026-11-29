@@ -13,11 +13,9 @@ import {
   Recording,
   RecordingId,
   RecordingRef,
-  RecordingState,
   RerunView,
   RetentionPolicyFrom,
   RetentionReason,
-  RuleId,
   SourceId,
   TimeRange,
 } from "@slipstream/domain";
@@ -150,16 +148,6 @@ const params = { recordingId: RecordingId };
 export class RecordingsGroup extends HttpApiGroup.make("recordings")
   .add(
     HttpApiEndpoint.get("list", "/", {
-      query: {
-        state: Schema.optionalKey(RecordingState),
-        channelId: Schema.optionalKey(ChannelId),
-        ruleId: Schema.optionalKey(RuleId),
-        collectionId: Schema.optionalKey(CollectionId),
-        /** Only recordings the caller owns. */
-        mine: Schema.optionalKey(Schema.Boolean),
-        /** Only recordings the caller has (`true`) or has not (`false`) watched. */
-        watched: Schema.optionalKey(Schema.Boolean),
-      },
       success: Schema.Array(RecordingEntry),
     }),
     HttpApiEndpoint.get("get", "/:recordingId", {

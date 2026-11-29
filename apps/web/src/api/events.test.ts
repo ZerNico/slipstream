@@ -39,7 +39,6 @@ describe("applyServerEvent", () => {
   it("drops a removed recording from the list and detail and refetches library and home", () => {
     const client = seeded();
     client.setQueryData(keys.continueWatching, []);
-    client.setQueryData(keys.playbackState(race), null);
     client.setQueryData(keys.collections, []);
     applyServerEvent(client, {
       _tag: "RecordingRemoved",
@@ -50,7 +49,6 @@ describe("applyServerEvent", () => {
     expect(list?.some((entry) => entry.id === race)).toBe(false);
     expect(list).toHaveLength(data.recordings.length - 1);
     expect(client.getQueryState(keys.recording(race))).toBeUndefined();
-    expect(client.getQueryState(keys.playbackState(race))).toBeUndefined();
     expect(stale(client, keys.recordingList)).toBe(true);
     expect(stale(client, keys.collections)).toBe(true);
     expect(stale(client, keys.continueWatching)).toBe(true);

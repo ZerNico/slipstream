@@ -176,16 +176,13 @@ describe.skipIf(!hasFfmpeg)("frame grabs", () => {
     const bytes = new Uint8Array(await frame.arrayBuffer());
     expect([bytes[0], bytes[1]]).toEqual([0xff, 0xd8]);
 
-    expect((await admin.request("GET", "/api/artwork?recordingIds=with-picture")).json).toEqual([
-      {
-        target: { _tag: "Recording", recordingId: "with-picture" },
-        artwork: {
-          _tag: "Frame",
-          recordingId: "with-picture",
-          grabbedAt: new Date(frameAt).toISOString(),
-        },
+    expect((await admin.request("GET", "/api/recordings/with-picture")).json).toMatchObject({
+      artwork: {
+        _tag: "Frame",
+        recordingId: "with-picture",
+        grabbedAt: new Date(frameAt).toISOString(),
       },
-    ]);
+    });
   });
 
   it("counts a window of only black as a failed attempt", async () => {

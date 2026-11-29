@@ -166,7 +166,7 @@ describe("mock serves the recording model (recording model §7)", () => {
     );
     expect(failed.rerun?.state).toBe("scheduled");
     // A plain Delete keeps looking: the row is hidden from the list, not gone.
-    const list = await api.call((c) => c.recordings.list({ query: {} }));
+    const list = await api.call((c) => c.recordings.list());
     expect(list.some((entry) => entry.id === failed.id)).toBe(true);
   });
 

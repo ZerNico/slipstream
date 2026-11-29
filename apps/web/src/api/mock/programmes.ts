@@ -59,13 +59,8 @@ export const programmesGroup = (ctx: MockContext) => {
   );
 };
 
-/**
- * The mock's `artwork` group: no guide images or grabbed frames, so every picture is generated
- * on the client from the entry itself and the resolver has nothing to add.
- */
+/** The mock's `artwork` group: no grabbed frames. */
 export const artworkGroup = () =>
   HttpApiBuilder.group(SlipstreamApi, "artwork", (handlers) =>
-    handlers
-      .handle("resolve", () => Effect.succeed([]))
-      .handle("frame", ({ params }) => notFound("frame", params.recordingId)),
+    handlers.handle("frame", ({ params }) => notFound("frame", params.recordingId)),
   );

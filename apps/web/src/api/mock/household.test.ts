@@ -90,7 +90,7 @@ describe("household mock", () => {
     );
     const channels = await api.call((c) => c.channels.list({ query: {} }));
     expect(channels.map((channel) => channel.id).toSorted()).toEqual(["das-erste", "zdf"]);
-    const recordings = await api.call((c) => c.recordings.list({ query: {} }));
+    const recordings = await api.call((c) => c.recordings.list());
     expect(recordings.length).toBeGreaterThan(0);
     expect(recordings.filter((entry) => !["das-erste", "zdf"].includes(entry.channelId))).toEqual(
       [],

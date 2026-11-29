@@ -337,22 +337,6 @@ describe("importing a big playlist", () => {
     });
     expect(foreign.status).toBe(422);
   });
-
-  it("ignores streams and takes them back", async () => {
-    const [first] = (await catalogue(big, "&filter=notAdded")).streams;
-    await call("POST", `/api/sources/${big}/streams/ignore`, {
-      streamIds: [first?.id],
-      ignored: true,
-    });
-    expect((await catalogue(big, "&filter=ignored")).streams.map((stream) => stream.id)).toEqual([
-      first?.id,
-    ]);
-    await call("POST", `/api/sources/${big}/streams/ignore`, {
-      streamIds: [first?.id],
-      ignored: false,
-    });
-    expect((await catalogue(big, "&filter=ignored")).total).toBe(0);
-  });
 });
 
 describe("adding new streams automatically", () => {

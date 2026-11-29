@@ -14,7 +14,6 @@ import {
   type Profile,
   ProgrammeId,
   RecordingId,
-  resolveArtwork,
   SourceId,
   type User,
   UserId,
@@ -178,24 +177,6 @@ const grabbedAt = DateTime.makeUnsafe("2026-11-22T17:10:00Z");
 
 const ArtworkHandlers = HttpApiBuilder.group(SlipstreamApi, "artwork", (handlers) =>
   handlers.handleAll({
-    resolve: ({ query }) =>
-      Effect.succeed(
-        (query.recordingIds ?? "")
-          .split(",")
-          .filter((id) => id === race)
-          .map((id) => ({
-            target: { _tag: "Recording" as const, recordingId: RecordingId.make(id) },
-            artwork: resolveArtwork(
-              {
-                channelId: skyF1,
-                title: "Live F1: Qualifying",
-                categories: ["Sport"],
-                frame: { recordingId: race, grabbedAt },
-              },
-              settings.artworkOrder,
-            ),
-          })),
-      ),
     frame: ({ params }) =>
       params.recordingId === race
         ? Effect.succeed(frameBytes)
@@ -383,14 +364,9 @@ layer(
     }).pipe(Effect.provide(as(kids))),
   );
 
-  test.effect("resolves artwork to the frame and serves its bytes", () =>
+  test.effect("serves a frame's bytes", () =>
     Effect.gen(function* () {
       const client = yield* makeClient;
-      const [entry, ...rest] = yield* client.artwork.resolve({
-        query: { recordingIds: `${race},unknown` },
-      });
-      assert.strictEqual(rest.length, 0);
-      assert.deepStrictEqual(entry?.artwork, { _tag: "Frame", recordingId: race, grabbedAt });
       const bytes = yield* client.artwork.frame({ params: { recordingId: race }, query: {} });
       assert.deepStrictEqual([...bytes], [...frameBytes]);
       const missing = yield* client.artwork

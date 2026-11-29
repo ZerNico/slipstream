@@ -775,23 +775,6 @@ const makeSources = Effect.gen(function* () {
           })),
         };
       }),
-    ignoreStreams: (
-      actor: User,
-      sourceId: string,
-      streamIds: ReadonlyArray<string>,
-      ignored: boolean,
-    ) =>
-      Effect.gen(function* () {
-        yield* requireAdmin(actor);
-        yield* findRow(sourceId);
-        yield* ownStreams(sourceId, streamIds);
-        const now = yield* Clock.currentTimeMillis;
-        yield* write
-          .update(sourceStreams)
-          .set({ ignoredAt: ignored ? now : null })
-          .where(inArray(sourceStreams.id, [...streamIds]))
-          .pipe(Effect.orDie);
-      }),
     markReviewed: (actor: User, sourceId: string) =>
       Effect.gen(function* () {
         yield* requireAdmin(actor);

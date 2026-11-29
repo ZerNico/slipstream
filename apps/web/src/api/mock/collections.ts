@@ -107,7 +107,6 @@ export const collectionsGroup = (ctx: MockContext) => {
           });
         }),
       )
-      .handle("reorder", () => notInMock)
       .handle("previewSimilar", ({ params, payload }) =>
         Effect.gen(function* () {
           const collection = yield* findCollection(params.collectionId);

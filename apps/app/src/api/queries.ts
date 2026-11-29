@@ -151,7 +151,7 @@ export const apiQueries = (runtime: ApiRuntime) => ({
     apiQuery(
       runtime,
       queryKeys.recordings,
-      Effect.flatMap(Api, (api) => api.recordings.list({ query: {} })),
+      Effect.flatMap(Api, (api) => api.recordings.list()),
     ),
   collections: () =>
     apiQuery(

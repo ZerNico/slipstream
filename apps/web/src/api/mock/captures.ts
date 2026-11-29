@@ -1,22 +1,13 @@
-import { Effect } from "effect";
 import { HttpApiBuilder } from "effect/http-api";
 import { SlipstreamApi } from "@slipstream/api";
-import { type MockContext, notInMock } from "./context.ts";
+import { notInMock } from "./context.ts";
 
-/**
- * The mock's `captures` group: the running captures the shell and Home show.
- */
-export const capturesGroup = (ctx: MockContext) => {
-  const { data } = ctx;
-  return HttpApiBuilder.group(SlipstreamApi, "captures", (handlers) =>
+/** The mock's `captures` group: the web reads no capture (it hears `CaptureChanged` only). */
+export const capturesGroup = () =>
+  HttpApiBuilder.group(SlipstreamApi, "captures", (handlers) =>
     handlers
-      .handle("list", ({ query }) =>
-        Effect.sync(() =>
-          query.active ? data.captures.filter((c) => c.endedAt === undefined) : data.captures,
-        ),
-      )
+      .handle("list", () => notInMock)
       .handle("get", () => notInMock)
       .handle("log", () => notInMock)
       .handle("stop", () => notInMock),
   );
-};

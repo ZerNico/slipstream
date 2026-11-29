@@ -364,34 +364,6 @@ const makeCollections = Effect.gen(function* () {
           .pipe(Effect.orDie);
         yield* bus.publishHouseholdChanged;
       }),
-    /** Ranks collections in the given order; collections not listed keep their order after them. */
-    reorder: (actor: User, ids: ReadonlyArray<string>) =>
-      Effect.gen(function* () {
-        yield* requireAdmin(actor);
-        const all = yield* loadCollections(read);
-        const known = new Set(all.map((collection) => collection.id as string));
-        const problems = ids.flatMap((id, index) =>
-          known.has(id) ? [] : [{ path: `collectionIds.${index}`, code: "unknownCollection" }],
-        );
-        if (problems.length > 0) return yield* new InvalidInput({ problems });
-        const listed = new Set(ids);
-        const order = [
-          ...ids,
-          ...all.flatMap((collection) => (listed.has(collection.id) ? [] : [collection.id])),
-        ];
-        yield* write
-          .transaction((tx) =>
-            Effect.forEach(
-              order,
-              (id, rank) => tx.update(collections).set({ rank }).where(eq(collections.id, id)),
-              { discard: true },
-            ),
-          )
-          .pipe(Effect.orDie);
-        // Rank decides placement, and with it what a collection-limited profile sees.
-        yield* bus.publishHouseholdChanged;
-        return yield* loadCollections(read);
-      }),
     preview,
   };
 });

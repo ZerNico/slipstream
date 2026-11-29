@@ -1063,6 +1063,7 @@ describe("record options", () => {
 interface Entry {
   readonly id: string;
   readonly programmeId?: string;
+  readonly ruleId?: string;
   readonly ownerIds: ReadonlyArray<string>;
 }
 
@@ -1101,9 +1102,9 @@ describe("leaving and deleting recordings", () => {
     const his = (await bob.browser.request("POST", "/api/rules", titleRule("His", pick))).json as {
       id: string;
     };
-    const planned = (
-      (await admin.request("GET", `/api/recordings?ruleId=${ours.id}`)).json as Array<Entry>
-    ).find((entry) => entry.programmeId === pick.id)!;
+    const planned = ((await admin.request("GET", "/api/recordings")).json as Array<Entry>).find(
+      (entry) => entry.ruleId === ours.id && entry.programmeId === pick.id,
+    )!;
     expect(planned.ownerIds).toEqual([adminId, bob.id]);
 
     const forBob = listen(bob.browser);
@@ -1120,8 +1121,9 @@ describe("leaving and deleting recordings", () => {
       (await bob.browser.request("PATCH", `/api/rules/${his.id}`, { name: "His, renamed" })).status,
     ).toBe(200);
     expect(((await admin.request("GET", path)).json as Entry).ownerIds).toEqual([adminId]);
-    const bobs = (await bob.browser.request("GET", "/api/recordings?mine=true"))
-      .json as Array<Entry>;
+    const bobs = (
+      (await bob.browser.request("GET", "/api/recordings")).json as Array<Entry>
+    ).filter((entry) => entry.ownerIds.includes(bob.id));
     expect(bobs.map((entry) => entry.id)).not.toContain(planned.id);
 
     // Recording it himself makes him an owner again.
@@ -1144,8 +1146,8 @@ describe("leaving and deleting recordings", () => {
     const gone = (await bob.browser.request("POST", "/api/rules", titleRule("Gone", pick)))
       .json as { id: string };
     const planned = (
-      (await bob.browser.request("GET", `/api/recordings?ruleId=${gone.id}`)).json as Array<Entry>
-    ).find((entry) => entry.programmeId === pick.id)!;
+      (await bob.browser.request("GET", "/api/recordings")).json as Array<Entry>
+    ).find((entry) => entry.ruleId === gone.id && entry.programmeId === pick.id)!;
     expect(planned.ownerIds).toEqual([bob.id]);
     const forBob = listen(bob.browser);
     await expect.poll(() => forBob.events.length).toBeGreaterThan(0);

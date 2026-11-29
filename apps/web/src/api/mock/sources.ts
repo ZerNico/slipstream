@@ -255,16 +255,6 @@ export const sourcesGroup = (ctx: MockContext) => {
           return { created, joined };
         }),
       )
-      .handle("ignoreStreams", ({ params, payload }) =>
-        Effect.gen(function* () {
-          yield* requireAdmin;
-          yield* findSource(params.sourceId);
-          for (const id of payload.streamIds) {
-            if (payload.ignored) ignored.add(id);
-            else ignored.delete(id);
-          }
-        }),
-      )
       .handle("markReviewed", ({ params }) =>
         Effect.gen(function* () {
           yield* requireAdmin;

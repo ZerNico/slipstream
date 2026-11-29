@@ -46,7 +46,6 @@ export const keys = {
   ruleOffer: (id: RuleId) => ["rules", "offer", id] as const,
   /** How many deleted episodes a series recording keeps out for the caller. */
   ruleHistory: (id: RuleId) => ["rules", "history", id] as const,
-  retention: ["recordings", "retention"] as const,
   collections: ["collections"] as const,
   similarPreview: (collectionId: CollectionId, recordingId: RecordingId) =>
     ["collections", "similar", collectionId, recordingId] as const,
@@ -75,7 +74,6 @@ export const keys = {
   recordOptions: (id: ProgrammeId) => ["programmes", "record-options", id] as const,
   playback: ["playback"] as const,
   continueWatching: ["playback", "continue"] as const,
-  playbackState: (id: RecordingId) => ["playback", "state", id] as const,
   /** One player's session for a source (`live:…`, `recording:…`, `range:…`) and attempt. */
   playbackSession: (source: string, attempt: number) =>
     ["playback", "session", source, attempt] as const,
@@ -162,7 +160,7 @@ export const createQueries = (api: Api) => ({
   recordings: () =>
     queryOptions({
       queryKey: keys.recordingList,
-      queryFn: () => api.call((client) => client.recordings.list({ query: {} })),
+      queryFn: () => api.call((client) => client.recordings.list()),
     }),
   recording: (id: RecordingId) =>
     queryOptions({
@@ -224,20 +222,10 @@ export const createQueries = (api: Api) => ({
       queryFn: () =>
         api.call((client) => client.sources.streams({ params: { sourceId: id }, query: {} })),
     }),
-  captures: () =>
-    queryOptions({
-      queryKey: keys.captures,
-      queryFn: () => api.call((client) => client.captures.list({ query: { active: true } })),
-    }),
   devices: () =>
     queryOptions({
       queryKey: keys.devices,
       queryFn: () => api.call((client) => client.devices.list()),
-    }),
-  retention: () =>
-    queryOptions({
-      queryKey: keys.retention,
-      queryFn: () => api.call((client) => client.recordings.retention()),
     }),
   similarPreview: (collectionId: CollectionId, recordingId: RecordingId) =>
     queryOptions({
@@ -314,11 +302,6 @@ export const createQueries = (api: Api) => ({
     queryOptions({
       queryKey: keys.continueWatching,
       queryFn: () => api.call((client) => client.playback.continueWatching()),
-    }),
-  playbackState: (id: RecordingId) =>
-    queryOptions({
-      queryKey: keys.playbackState(id),
-      queryFn: () => api.call((client) => client.playback.state({ params: { recordingId: id } })),
     }),
   pendingSignIn: (code: string) =>
     queryOptions({

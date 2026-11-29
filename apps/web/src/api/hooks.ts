@@ -82,17 +82,6 @@ export function useRuleHistory(id: RuleId | undefined) {
 }
 
 /**
- * Airings in a window (epoch ms) the viewer already has, for the guide's repeat mark. Keeps the
- * last answer while the window moves, so marks never blink.
- */
-export function useGuideRepeats(range: { readonly from: number; readonly to: number }) {
-  return useQuery({
-    ...useQueries().guideRepeats(range.from, range.to),
-    placeholderData: (previous) => previous,
-  });
-}
-
-/**
  * Each household profile's avatar tone by id, for avatars beside owners' names. Empty until the
  * profiles load, and for guests, who see only themselves; avatars then use the default tone.
  */

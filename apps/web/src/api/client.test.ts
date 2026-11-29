@@ -78,7 +78,7 @@ describe("api client against the mock server", () => {
   it("decodes instants from the wire into DateTime values", async () => {
     const { api, server } = start();
     await signIn(api);
-    const recordings = await api.call((client) => client.recordings.list({ query: {} }));
+    const recordings = await api.call((client) => client.recordings.list());
     // Every recording but the hidden ones (a replaced original, a chain's anchor).
     expect(recordings).toHaveLength(
       server.data.recordings.filter((entry) => entry.hiddenAt === undefined).length,
@@ -157,14 +157,12 @@ describe("api client against the mock server", () => {
     expect(readCookie("a=1", csrfCookie)).toBeUndefined();
   });
 
-  it("gives every library entry the caller's watched state, and filters by it", async () => {
+  it("gives every library entry the caller's watched state", async () => {
     const { api } = start();
     await signIn(api);
-    const unwatched = await api.call((client) =>
-      client.recordings.list({ query: { watched: false } }),
-    );
-    expect(unwatched.some((entry) => entry.id === "weekend-1")).toBe(false);
-    expect(unwatched.some((entry) => entry.id === "weekend-4")).toBe(true);
+    const library = await api.call((client) => client.recordings.list());
+    expect(library.find((entry) => entry.id === "weekend-1")?.watched).toBe(true);
+    expect(library.find((entry) => entry.id === "weekend-4")?.watched).toBe(false);
     const resumed = await api.call((client) =>
       client.recordings.get({ params: { recordingId: RecordingId.make("weekend-4") } }),
     );

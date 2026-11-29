@@ -428,11 +428,6 @@ export const useSaveProgress = () => {
       readonly positionMillis: number;
       readonly watched: boolean;
     }) => api.call((c) => c.playback.saveState({ payload: input })),
-    onSuccess: (state) => {
-      if (state.target._tag === "Recording") {
-        client.setQueryData(keys.playbackState(state.target.recordingId), state);
-      }
-      return invalidateFor(client, "progress");
-    },
+    onSuccess: () => invalidateFor(client, "progress"),
   });
 };

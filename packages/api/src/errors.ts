@@ -20,7 +20,6 @@ export const EntityKind = Schema.Literals([
   "playbackSession",
   "invite",
   "frame",
-  "notice",
 ]);
 export type EntityKind = typeof EntityKind.Type;
 
@@ -56,8 +55,7 @@ export class InvalidInput extends Schema.TaggedError<InvalidInput>()(
  *   conditions are the series recording's until it is unlinked);
  * - rules: `undoExpired` (an undo after `ruleUndoWindowMillis`), `alreadyGrouped` (grouping a
  *   series recording that already records into a collection);
- * - recordings: `programmeEnded`, `notRecording` (stopping or extending one that is not running),
- *   `alreadyScheduled`;
+ * - recordings: `programmeEnded`, `notRecording` (stopping or extending one that is not running);
  * - "Keep the original": `notARepeat`, `notReplaced`, `keepOriginalExpired`.
  */
 export const ConflictCode = Schema.Literals([
@@ -69,7 +67,6 @@ export const ConflictCode = Schema.Literals([
   "alreadyGrouped",
   "programmeEnded",
   "notRecording",
-  "alreadyScheduled",
   "notARepeat",
   "notReplaced",
   "keepOriginalExpired",

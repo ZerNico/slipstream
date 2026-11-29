@@ -5,19 +5,15 @@ import {
   CurrentUser,
   InvalidInput,
   type RecordingEntry,
-  type RetentionCandidate,
   SlipstreamApi,
 } from "@slipstream/api";
 import {
-  applyRetention,
   canSeeDestination,
   DAY,
   defaultExtraTime,
   epochMs,
-  eventOf,
   exportPath,
   findDuplicate,
-  governingRetention,
   historyEntryFor,
   isAnchor,
   isRecorded,
@@ -25,11 +21,10 @@ import {
   overlaps,
   RecordingId,
   rerunState,
-  type Retention,
 } from "@slipstream/domain";
 import { pathLabels } from "@slipstream/i18n";
-import { type MockData, mockTimeZone, toEntry } from "./fixtures.ts";
-import { type MockContext, notFound, now } from "./context.ts";
+import { type MockData, toEntry } from "./fixtures.ts";
+import { type MockContext, notFound, notInMock, now } from "./context.ts";
 import { accessOf } from "./household.ts";
 import { currentPlan, listed, originalOf, planningContext, withRerun } from "./series.ts";
 
@@ -100,58 +95,9 @@ export const recordingsGroup = (ctx: MockContext) => {
       );
     });
 
-  /** What retention would delete now, policy by policy, like the server's sweeper. */
-  const retentionCandidates = (): RetentionCandidate[] => {
-    const at = now();
-    const candidates: RetentionCandidate[] = [];
-    const governed = new Map<
-      string,
-      { policy: Retention; from: RetentionCandidate["policyFrom"]; items: RecordingEntry[] }
-    >();
-    for (const entry of data.recordings) {
-      const collection = data.collections.find((c) => c.id === entry.group.collectionId);
-      const rule = data.rules.find((r) => r.id === entry.ruleId);
-      const governing = governingRetention(collection, rule);
-      if (governing === undefined || governing.retention._tag === "KeepAll") continue;
-      const { retention: policy, from } = governing;
-      const key = from._tag === "Collection" ? `c:${from.collectionId}` : `r:${from.ruleId}`;
-      const group = governed.get(key) ?? { policy, from, items: [] };
-      group.items.push(entry);
-      governed.set(key, group);
-    }
-    for (const { policy, from, items } of governed.values()) {
-      const collection =
-        from._tag === "Collection"
-          ? data.collections.find((c) => c.id === from.collectionId)
-          : undefined;
-      // A chain still looking for (or with) a repeat is never deleted; one counts per episode.
-      const plan = currentPlan(data, epochMs(at));
-      const verdict = applyRetention(
-        policy,
-        items.map((entry) => ({
-          entry,
-          id: entry.id,
-          replacesId: entry.replacesId,
-          hiddenAt: entry.hiddenAt,
-          rerun: withRerun(data, entry, plan, epochMs(at)).rerun?.state,
-          start: entry.start,
-          end: entry.end,
-          state: entry.state,
-          protected: entry.protected,
-          event: collection === undefined ? undefined : eventOf(collection, entry, mockTimeZone),
-        })),
-        epochMs(at),
-      );
-      for (const { item, reason } of verdict.remove) {
-        candidates.push({ recordingId: item.entry.id, reason, policyFrom: from });
-      }
-    }
-    return candidates;
-  };
-
   return HttpApiBuilder.group(SlipstreamApi, "recordings", (handlers) =>
     handlers
-      .handle("list", ({ query }) =>
+      .handle("list", () =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;
           const access = accessOf(data, user);
@@ -166,18 +112,11 @@ export const recordingsGroup = (ctx: MockContext) => {
                 at,
               ),
             )
-            .filter(
-              (r) =>
-                canSeeDestination(access, {
-                  channelId: r.channelId,
-                  collectionId: r.group.collectionId,
-                }) &&
-                (query.state === undefined || r.state === query.state) &&
-                (query.channelId === undefined || r.channelId === query.channelId) &&
-                (query.ruleId === undefined || r.ruleId === query.ruleId) &&
-                (query.collectionId === undefined || r.group.collectionId === query.collectionId) &&
-                (query.watched === undefined || r.watched === query.watched) &&
-                (!query.mine || r.ownerIds.includes(user.id)),
+            .filter((r) =>
+              canSeeDestination(access, {
+                channelId: r.channelId,
+                collectionId: r.group.collectionId,
+              }),
             );
         }),
       )
@@ -192,8 +131,15 @@ export const recordingsGroup = (ctx: MockContext) => {
           }
           const programme = data.programmes.find((p) => p.id === payload.programmeId);
           if (programme === undefined) return yield* notFound("programme", payload.programmeId);
-          if (findDuplicate({ ...programme, programmeId: programme.id }, data.recordings)) {
-            return yield* Effect.fail(new Conflict({ code: "alreadyScheduled" }));
+          // Recording it twice adds the caller to the recording there is, like the server.
+          const duplicate = findDuplicate(
+            { ...programme, programmeId: programme.id },
+            data.recordings,
+          );
+          if (duplicate !== undefined) {
+            return duplicate.ownerIds.includes(user.id)
+              ? duplicate
+              : replaceRecording({ ...duplicate, ownerIds: [...duplicate.ownerIds, user.id] });
           }
           const { id: programmeId, ...info } = programme;
           const airing = epochMs(programme.start) <= Date.now();
@@ -312,6 +258,6 @@ export const recordingsGroup = (ctx: MockContext) => {
           data.conflicts.filter((c) => overlaps(c.range, { start: query.from, end: query.to })),
         ),
       )
-      .handle("retention", () => Effect.sync(retentionCandidates)),
+      .handle("retention", () => notInMock),
   );
 };

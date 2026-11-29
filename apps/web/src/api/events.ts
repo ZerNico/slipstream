@@ -34,13 +34,12 @@ export const applyServerEvent = (client: QueryClient, event: ServerEvent): void 
       void invalidateFor(client, "recordingReplaced");
       return;
     case "RecordingRemoved":
-      // The row is gone: drop it from the list and forget its detail and resume point at once,
-      // so a co-owner's open library or detail view loses it without waiting for a refetch.
+      // The row is gone: drop it from the list and forget its detail at once, so a co-owner's
+      // open library or detail view loses it without waiting for a refetch.
       client.setQueryData<readonly RecordingEntry[]>(keys.recordingList, (list) =>
         list?.filter((entry) => entry.id !== event.recordingId),
       );
       client.removeQueries({ queryKey: keys.recording(event.recordingId), exact: true });
-      client.removeQueries({ queryKey: keys.playbackState(event.recordingId), exact: true });
       void invalidateFor(client, "recordingRemoved");
       return;
     case "CaptureChanged":

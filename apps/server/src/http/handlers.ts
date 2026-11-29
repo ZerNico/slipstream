@@ -148,10 +148,6 @@ const SourcesHandlers = HttpApiBuilder.group(SlipstreamApi, "sources", (handlers
         Effect.flatMap(withUser, (user) =>
           sources.addStreams(user, params.sourceId, payload.streamIds),
         ),
-      ignoreStreams: ({ params, payload }) =>
-        Effect.flatMap(withUser, (user) =>
-          sources.ignoreStreams(user, params.sourceId, payload.streamIds, payload.ignored),
-        ),
       markReviewed: ({ params }) =>
         Effect.flatMap(withUser, (user) => sources.markReviewed(user, params.sourceId)),
     });
@@ -234,7 +230,7 @@ const RecordingsHandlers = HttpApiBuilder.group(SlipstreamApi, "recordings", (ha
     const recordings = yield* Recordings;
     const withUser = CurrentUser;
     return handlers.handleAll({
-      list: ({ query }) => Effect.flatMap(withUser, (user) => recordings.list(user, query)),
+      list: () => Effect.flatMap(withUser, (user) => recordings.list(user)),
       get: ({ params }) =>
         Effect.flatMap(withUser, (user) => recordings.get(user, params.recordingId)),
       create: ({ payload }) => Effect.flatMap(withUser, (user) => recordings.create(user, payload)),
@@ -296,8 +292,6 @@ const CollectionsHandlers = HttpApiBuilder.group(SlipstreamApi, "collections", (
         Effect.flatMap(withUser, (user) => collections.update(user, params.collectionId, payload)),
       remove: ({ params }) =>
         Effect.flatMap(withUser, (user) => collections.remove(user, params.collectionId)),
-      reorder: ({ payload }) =>
-        Effect.flatMap(withUser, (user) => collections.reorder(user, payload.collectionIds)),
       preview: ({ payload }) =>
         Effect.flatMap(withUser, (user) =>
           collections.preview(user, payload.collection, payload.collectionId),
@@ -481,7 +475,6 @@ const ArtworkHandlers = HttpApiBuilder.group(SlipstreamApi, "artwork", (handlers
   Effect.gen(function* () {
     const artwork = yield* Artwork;
     return handlers.handleAll({
-      resolve: ({ query }) => Effect.flatMap(CurrentUser, (user) => artwork.resolve(user, query)),
       frame: ({ params }) =>
         Effect.flatMap(CurrentUser, (user) => artwork.frame(user, params.recordingId)).pipe(
           Effect.tap(() => cacheForever),

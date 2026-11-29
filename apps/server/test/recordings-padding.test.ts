@@ -17,6 +17,7 @@ interface Channel {
 
 interface Entry {
   readonly id: string;
+  readonly ruleId?: string;
   readonly state: string;
   readonly start: string;
   readonly end: string;
@@ -88,8 +89,9 @@ describe("recording padding", () => {
     });
     expect(rule.status).toBe(200);
     const ruleId = (rule.json as { id: string }).id;
-    const planned = (await admin.request("GET", `/api/recordings?ruleId=${ruleId}`))
-      .json as Array<Entry>;
+    const planned = ((await admin.request("GET", "/api/recordings")).json as Array<Entry>).filter(
+      (entry) => entry.ruleId === ruleId,
+    );
     const weather = planned
       .filter(
         (entry) =>
@@ -140,9 +142,9 @@ describe("recording padding", () => {
     expect(await conflictsAround(weather)).toEqual([]);
 
     // Recordings the person did not touch still follow the rule.
-    const untouched = (
-      (await admin.request("GET", `/api/recordings?ruleId=${ruleId}`)).json as Array<Entry>
-    ).find((entry) => entry.id !== weather.id && entry.state === "scheduled");
+    const untouched = ((await admin.request("GET", "/api/recordings")).json as Array<Entry>).find(
+      (entry) => entry.ruleId === ruleId && entry.id !== weather.id && entry.state === "scheduled",
+    );
     expect(untouched?.padding).toEqual({ beforeMinutes: 1, afterMinutes: 30 });
     expect(untouched?.paddingSource).toBe("rule");
   });

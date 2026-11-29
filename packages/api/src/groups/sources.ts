@@ -94,13 +94,6 @@ export const SourceStreamSelection = Schema.Struct({
 }).annotate({ identifier: "SourceStreamSelection" });
 export type SourceStreamSelection = typeof SourceStreamSelection.Type;
 
-/** Sets streams aside, or (`ignored: false`) brings them back. */
-export const SourceStreamIgnore = Schema.Struct({
-  streamIds: Schema.Array(SourceStreamId).check(Schema.isMinLength(1)),
-  ignored: Schema.Boolean,
-}).annotate({ identifier: "SourceStreamIgnore" });
-export type SourceStreamIgnore = typeof SourceStreamIgnore.Type;
-
 /**
  * What adding streams did: channels created (copies of one channel become one channel, best
  * quality first) and streams that joined an existing channel with the same guide id as its
@@ -172,12 +165,6 @@ export class SourcesGroup extends HttpApiGroup.make("sources")
       params,
       payload: SourceStreamSelection,
       success: AddedStreams,
-      error: [NotFound, InvalidInput, Forbidden],
-    }),
-    HttpApiEndpoint.post("ignoreStreams", "/:sourceId/streams/ignore", {
-      params,
-      payload: SourceStreamIgnore,
-      success: HttpApiSchema.NoContent,
       error: [NotFound, InvalidInput, Forbidden],
     }),
     HttpApiEndpoint.post("markReviewed", "/:sourceId/reviewed", {

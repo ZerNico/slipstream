@@ -131,11 +131,6 @@ export class CollectionsGroup extends HttpApiGroup.make("collections")
       success: HttpApiSchema.NoContent,
       error: [NotFound, Forbidden],
     }),
-    HttpApiEndpoint.put("reorder", "/order", {
-      payload: Schema.Struct({ collectionIds: Schema.Array(CollectionId) }),
-      success: Schema.Array(Collection),
-      error: [InvalidInput, Forbidden],
-    }),
     HttpApiEndpoint.post("previewSimilar", "/:collectionId/similar/preview", {
       params,
       payload: similarPayload,

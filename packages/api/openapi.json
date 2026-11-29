@@ -2742,88 +2742,6 @@
         }
       }
     },
-    "/api/sources/{sourceId}/streams/ignore": {
-      "post": {
-        "tags": [
-          "Sources"
-        ],
-        "operationId": "sources.ignoreStreams",
-        "parameters": [
-          {
-            "name": "sourceId",
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "required": true
-          }
-        ],
-        "security": [
-          {
-            "cookie": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "<No Content>"
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UnauthorizedEncoded"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ForbiddenEncoded"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "NotFound",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotFoundEncoded"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "InvalidInput",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvalidInputEncoded"
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SourceStreamIgnore"
-              }
-            }
-          },
-          "required": true
-        }
-      }
-    },
     "/api/sources/{sourceId}/reviewed": {
       "post": {
         "tags": [
@@ -4603,75 +4521,7 @@
           "Recordings"
         ],
         "operationId": "recordings.list",
-        "parameters": [
-          {
-            "name": "state",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "scheduled",
-                "recording",
-                "completed",
-                "incomplete",
-                "failed",
-                "cancelled"
-              ]
-            },
-            "required": false
-          },
-          {
-            "name": "channelId",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "required": false
-          },
-          {
-            "name": "ruleId",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "required": false
-          },
-          {
-            "name": "collectionId",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "required": false
-          },
-          {
-            "name": "mine",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "true",
-                "false"
-              ]
-            },
-            "required": false
-          },
-          {
-            "name": "watched",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "true",
-                "false"
-              ]
-            },
-            "required": false
-          }
-        ],
+        "parameters": [],
         "security": [
           {
             "cookie": []
@@ -6507,91 +6357,6 @@
         }
       }
     },
-    "/api/collections/order": {
-      "put": {
-        "tags": [
-          "Collections"
-        ],
-        "operationId": "collections.reorder",
-        "parameters": [],
-        "security": [
-          {
-            "cookie": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Collection"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UnauthorizedEncoded"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ForbiddenEncoded"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "InvalidInput",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvalidInputEncoded"
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "collectionIds": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "minLength": 1
-                    }
-                  }
-                },
-                "required": [
-                  "collectionIds"
-                ],
-                "additionalProperties": false
-              }
-            }
-          },
-          "required": true
-        }
-      }
-    },
     "/api/collections/{collectionId}/similar/preview": {
       "post": {
         "tags": [
@@ -8048,65 +7813,6 @@
         }
       }
     },
-    "/api/artwork": {
-      "get": {
-        "tags": [
-          "Artwork"
-        ],
-        "operationId": "artwork.resolve",
-        "parameters": [
-          {
-            "name": "programmeIds",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            },
-            "required": false
-          },
-          {
-            "name": "recordingIds",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            },
-            "required": false
-          }
-        ],
-        "security": [
-          {
-            "cookie": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ArtworkEntry"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UnauthorizedEncoded"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/artwork/frames/{recordingId}": {
       "get": {
         "tags": [
@@ -8216,8 +7922,7 @@
               "user",
               "playbackSession",
               "invite",
-              "frame",
-              "notice"
+              "frame"
             ]
           },
           "id": {
@@ -8230,173 +7935,6 @@
           "id"
         ],
         "additionalProperties": false
-      },
-      "ArtworkEntry": {
-        "type": "object",
-        "properties": {
-          "target": {
-            "$ref": "#/components/schemas/ArtworkTarget"
-          },
-          "artwork": {
-            "$ref": "#/components/schemas/Artwork"
-          }
-        },
-        "required": [
-          "target",
-          "artwork"
-        ],
-        "additionalProperties": false
-      },
-      "Artwork": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "_tag": {
-                "type": "string",
-                "enum": [
-                  "Guide"
-                ]
-              },
-              "url": {
-                "type": "string",
-                "title": "http(s) URL"
-              }
-            },
-            "required": [
-              "_tag",
-              "url"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "_tag": {
-                "type": "string",
-                "enum": [
-                  "Online"
-                ]
-              },
-              "url": {
-                "type": "string",
-                "title": "http(s) URL"
-              }
-            },
-            "required": [
-              "_tag",
-              "url"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "_tag": {
-                "type": "string",
-                "enum": [
-                  "Frame"
-                ]
-              },
-              "recordingId": {
-                "type": "string",
-                "minLength": 1
-              },
-              "grabbedAt": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "_tag",
-              "recordingId",
-              "grabbedAt"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "_tag": {
-                "type": "string",
-                "enum": [
-                  "Generated"
-                ]
-              },
-              "style": {
-                "type": "string",
-                "enum": [
-                  "sport",
-                  "crime",
-                  "film",
-                  "news",
-                  "docs",
-                  "kids",
-                  "show"
-                ]
-              },
-              "seed": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740991
-              },
-              "channelId": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "required": [
-              "_tag",
-              "style",
-              "seed",
-              "channelId"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      },
-      "ArtworkTarget": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "_tag": {
-                "type": "string",
-                "enum": [
-                  "Programme"
-                ]
-              },
-              "programmeId": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "required": [
-              "_tag",
-              "programmeId"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "_tag": {
-                "type": "string",
-                "enum": [
-                  "Recording"
-                ]
-              },
-              "recordingId": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "required": [
-              "_tag",
-              "recordingId"
-            ],
-            "additionalProperties": false
-          }
-        ]
       },
       "ForbiddenEncoded": {
         "type": "object",
@@ -10923,7 +10461,6 @@
               "alreadyGrouped",
               "programmeEnded",
               "notRecording",
-              "alreadyScheduled",
               "notARepeat",
               "notReplaced",
               "keepOriginalExpired"
@@ -11868,6 +11405,113 @@
           "channelId"
         ],
         "additionalProperties": false
+      },
+      "Artwork": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "Guide"
+                ]
+              },
+              "url": {
+                "type": "string",
+                "title": "http(s) URL"
+              }
+            },
+            "required": [
+              "_tag",
+              "url"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "Online"
+                ]
+              },
+              "url": {
+                "type": "string",
+                "title": "http(s) URL"
+              }
+            },
+            "required": [
+              "_tag",
+              "url"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "Frame"
+                ]
+              },
+              "recordingId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "grabbedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "_tag",
+              "recordingId",
+              "grabbedAt"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "Generated"
+                ]
+              },
+              "style": {
+                "type": "string",
+                "enum": [
+                  "sport",
+                  "crime",
+                  "film",
+                  "news",
+                  "docs",
+                  "kids",
+                  "show"
+                ]
+              },
+              "seed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "channelId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "_tag",
+              "style",
+              "seed",
+              "channelId"
+            ],
+            "additionalProperties": false
+          }
+        ]
       },
       "PlacementExplanation": {
         "type": "object",
@@ -13453,27 +13097,6 @@
           "field",
           "pattern",
           "replacement"
-        ],
-        "additionalProperties": false
-      },
-      "SourceStreamIgnore": {
-        "type": "object",
-        "properties": {
-          "streamIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            },
-            "minItems": 1
-          },
-          "ignored": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "streamIds",
-          "ignored"
         ],
         "additionalProperties": false
       },

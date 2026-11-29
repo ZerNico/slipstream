@@ -30,9 +30,7 @@ import {
 import { keepOriginalUntil } from "@slipstream/recorder";
 import {
   type ChainMember,
-  type ChannelId,
   ChannelId as ChannelIdSchema,
-  type CollectionId,
   defaultExtraTime,
   detectConflicts,
   type EpisodeHistoryEntry,
@@ -47,7 +45,6 @@ import {
   type RecordingRef,
   type RecordingState,
   rerunState,
-  type RuleId,
   type User,
   type UserId,
 } from "@slipstream/domain";
@@ -107,15 +104,6 @@ export interface RecordingRemoval {
 }
 
 /** Filters for the library list. */
-export interface RecordingFilter {
-  readonly state?: RecordingState | undefined;
-  readonly channelId?: ChannelId | undefined;
-  readonly ruleId?: RuleId | undefined;
-  readonly collectionId?: CollectionId | undefined;
-  readonly mine?: boolean | undefined;
-  readonly watched?: boolean | undefined;
-}
-
 /** The caller's playback state of a recording, as library entries show it. */
 interface Progress {
   readonly watched: boolean;
@@ -367,27 +355,12 @@ const makeRecordings = Effect.gen(function* () {
       return { stored, viewer };
     });
 
-  const list = (actor: User, filter: RecordingFilter) =>
+  const list = (actor: User) =>
     Effect.gen(function* () {
-      const conditions = [
-        // Replaced recordings, and damaged ones deleted while their repeat is looked for, are
-        // out of the library (`get` still answers them).
-        isNull(recordings.hiddenAt),
-        filter.state === undefined ? undefined : eq(recordings.state, filter.state),
-        filter.channelId === undefined ? undefined : eq(recordings.channelId, filter.channelId),
-        filter.ruleId === undefined ? undefined : eq(recordings.ruleId, filter.ruleId),
-        filter.mine === true
-          ? inArray(
-              recordings.id,
-              read
-                .select({ id: recordingOwners.recordingId })
-                .from(recordingOwners)
-                .where(eq(recordingOwners.userId, actor.id)),
-            )
-          : undefined,
-      ];
+      // Replaced recordings, and damaged ones deleted while their repeat is looked for, are out
+      // of the library (`get` still answers them).
+      const where = isNull(recordings.hiddenAt);
       const viewer = yield* loadViewer(read, actor);
-      const where = and(...conditions);
       const stored = yield* visibleRecordings(
         read,
         viewer,
@@ -405,13 +378,8 @@ const makeRecordings = Effect.gen(function* () {
           sizes.get(item.recording.id) ?? 0,
         ),
       );
-      const filtered = entries.filter(
-        (entry) =>
-          (filter.collectionId === undefined || entry.group.collectionId === filter.collectionId) &&
-          (filter.watched === undefined || entry.watched === filter.watched),
-      );
       // Running recordings first, then the newest.
-      return filtered.toSorted(
+      return entries.toSorted(
         (a, b) =>
           Number(b.state === "recording") - Number(a.state === "recording") ||
           DateTime.toEpochMillis(b.start) - DateTime.toEpochMillis(a.start),

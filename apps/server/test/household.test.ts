@@ -511,23 +511,7 @@ describe("recording settings and record options", () => {
 });
 
 describe("artwork", () => {
-  it("resolves programmes and recordings, leaving out what the caller cannot see", async () => {
-    const result = await admin.request(
-      "GET",
-      `/api/artwork?programmeIds=${upcoming.id},unknown&recordingIds=${recordingId}`,
-    );
-    expect(result.json).toEqual([
-      {
-        target: { _tag: "Programme", programmeId: upcoming.id },
-        artwork: expect.objectContaining({ _tag: "Generated", style: "news" }),
-      },
-      {
-        target: { _tag: "Recording", recordingId },
-        artwork: expect.objectContaining({ _tag: "Generated", channelId: news.id }),
-      },
-    ]);
-    const forLisa = (await lisa.request("GET", `/api/artwork?recordingIds=${recordingId}`)).json;
-    expect(forLisa).toEqual([]);
+  it("serves no frame before one was grabbed, and none of what the caller cannot see", async () => {
     const frame = await admin.request("GET", `/api/artwork/frames/${recordingId}`);
     expect(frame.status).toBe(404);
     expect(frame.json).toMatchObject({ entity: "frame" });
@@ -660,7 +644,6 @@ describe("typed client", () => {
           playback: api.settings.playback(),
           streams: api.streams.list(),
           options: api.programmes.recordOptions({ params: { programmeId: upcoming.id as never } }),
-          artwork: api.artwork.resolve({ query: { programmeIds: upcoming.id } }),
         }),
       ),
     );
@@ -670,6 +653,5 @@ describe("typed client", () => {
     expect(answers.playback.pictureConversions).toBe("3");
     expect(answers.streams[0]?.counts.maxStreams).toBe(1);
     expect(answers.options.status._tag).toBe("Recorded");
-    expect(answers.artwork[0]?.artwork._tag).toBe("Generated");
   });
 });

@@ -159,7 +159,6 @@ const SourcesHandlers = HttpApiBuilder.group(SlipstreamApi, "sources", (handlers
     catalogue: () => Effect.succeed({ total: 0, streams: [] }),
     groups: () => Effect.succeed([]),
     addStreams: () => unused,
-    ignoreStreams: () => unused,
     markReviewed: () => unused,
   }),
 );
@@ -172,7 +171,6 @@ const CollectionsHandlers = HttpApiBuilder.group(SlipstreamApi, "collections", (
     create: () => unused,
     update: () => unused,
     remove: () => unused,
-    reorder: () => unused,
     previewSimilar: () =>
       Effect.succeed({ extension: { _tag: "AlreadyMatches" as const }, past: [], future: [] }),
     moveSimilar: ({ params }) =>

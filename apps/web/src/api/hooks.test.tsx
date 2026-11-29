@@ -1,16 +1,10 @@
 // @vitest-environment happy-dom
 import { useQuery } from "@tanstack/react-query";
 import { afterEach, describe, expect, it } from "vitest";
-import { DAY, RecordingId, RuleId } from "@slipstream/domain";
+import { RecordingId, RuleId } from "@slipstream/domain";
 import { renderWithApi, type Rendered } from "~/test/render.tsx";
 import { clientsLayer, makeApi } from "./client.ts";
-import {
-  useGuideRepeats,
-  useQueries,
-  useRuleHistory,
-  useRuleOffer,
-  useServerEvents,
-} from "./hooks.ts";
+import { useQueries, useRuleHistory, useRuleOffer, useServerEvents } from "./hooks.ts";
 import { useCreateRecording } from "./mutations.ts";
 import { mockOrigin } from "./mock/household.ts";
 
@@ -114,19 +108,16 @@ describe("data hooks against the mock server", () => {
     await waitFor(() => expect(count()).toBe(String(before + 1)));
   });
 
-  it("reads the series offer, history and the guide's repeats", async () => {
+  it("reads the series offer and history", async () => {
     const academy = RuleId.make("live-f1-academy");
     const tatort = RuleId.make("tatort");
-    const range = { from: Date.now(), to: Date.now() + 2 * DAY };
     function Series({ ruleId }: { readonly ruleId: RuleId | undefined }) {
       const offer = useRuleOffer(ruleId);
       const history = useRuleHistory(tatort);
-      const repeats = useGuideRepeats(range);
       return (
         <p>
           <span data-testid="offer">{offer.data?.offer?.groups ?? "none"}</span>
           <span data-testid="history">{history.data?.count ?? "loading"}</span>
-          <span data-testid="repeats">{repeats.data?.length ?? "loading"}</span>
         </p>
       );
     }
@@ -136,7 +127,6 @@ describe("data hooks against the mock server", () => {
     await waitFor(() => expect(read("offer")).toBe("3"));
     // Alex sees none of Kim's deleted episodes.
     await waitFor(() => expect(read("history")).toBe("0"));
-    await waitFor(() => expect(Number(read("repeats"))).toBeGreaterThan(0));
     await rendered.unmount();
     // Without a rule nothing is asked.
     rendered = await renderWithApi(<Series ruleId={undefined} />);

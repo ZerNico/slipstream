@@ -114,14 +114,7 @@ export const channelsGroup = (ctx: MockContext) => {
           for (const id of payload.ids) lineup().links.delete(id);
         }),
       )
-      .handle("remove", ({ params }) =>
-        Effect.gen(function* () {
-          yield* requireAdmin;
-          yield* findChannel(params.channelId);
-          data.channels = data.channels.filter((c) => c.id !== params.channelId);
-          lineup().links.delete(params.channelId);
-        }),
-      )
+      .handle("remove", () => notInMock)
       .handle("mergePreview", ({ payload }) =>
         Effect.gen(function* () {
           yield* requireAdmin;
