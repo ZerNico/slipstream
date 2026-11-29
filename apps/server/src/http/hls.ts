@@ -162,6 +162,9 @@ const serveFile = (path: string, slice?: FileSlice) =>
     });
   });
 
+/** How long a session's "serving the original picture" note outlives its last use. */
+const SERVING_ORIGINAL_MILLIS = 10 * 60_000;
+
 /** Registers `/hls/live`, `/hls/recordings`, `/hls/range` and `/hls/seg`. */
 export const HlsRoutes = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -172,8 +175,11 @@ export const HlsRoutes = Layer.effectDiscard(
     const transcoder = yield* Transcoder;
     const settings = yield* Settings;
     const bus = yield* EventBus;
-    /** The rung each session last got the original picture for, so it is logged once. */
-    const servingOriginal = new Map<string, string>();
+    /**
+     * The rung each session last got the original picture for, and when, so it is logged once.
+     * Entries of sessions that went away are dropped after a while (sessions end without telling).
+     */
+    const servingOriginal = new Map<string, { readonly name: string; readonly at: number }>();
 
     /**
      * Tells playback that the request's live session (`session` query parameter) is still
@@ -228,8 +234,12 @@ export const HlsRoutes = Layer.effectDiscard(
           servingOriginal.delete(holder);
           return { name, variant };
         }
-        if (servingOriginal.get(holder) !== name) {
-          servingOriginal.set(holder, name);
+        const now = yield* Clock.currentTimeMillis;
+        if (servingOriginal.get(holder)?.name !== name) {
+          for (const [other, entry] of servingOriginal) {
+            if (now - entry.at > SERVING_ORIGINAL_MILLIS) servingOriginal.delete(other);
+          }
+          servingOriginal.set(holder, { name, at: now });
           yield* Effect.logWarning(
             "Every picture conversion is in use; serving the original picture",
           ).pipe(Effect.annotateLogs({ rung: name }));
