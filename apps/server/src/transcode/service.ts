@@ -465,18 +465,21 @@ const makeTranscoder = Effect.gen(function* () {
    * The places still in use at `now`: a place nobody fetched from for {@link VIDEO_IDLE_MILLIS}
    * is let go here, so sessions that vanished without ending leave nothing behind.
    */
+  const activeIn = (map: ReadonlyMap<string, Place>, now: number) =>
+    new Map([...map].filter(([, place]) => now - place.seen < VIDEO_IDLE_MILLIS));
   const activePlaces = (now: number) =>
     Ref.modify(places, (map) => {
-      const active = new Map([...map].filter(([, place]) => now - place.seen < VIDEO_IDLE_MILLIS));
+      const active = activeIn(map, now);
       return [active, active.size === map.size ? map : active] as const;
     });
 
-  /** `holder`'s place is the picture conversion `key` from now on (it moves, never doubles). */
+  /**
+   * `holder`'s place is the picture conversion `key` from now on (it moves, never doubles), in
+   * one step with dropping idle places, so a concurrent hold or release is never lost.
+   */
   const hold = (holder: string, key: string) =>
     Effect.flatMap(Clock.currentTimeMillis, (now) =>
-      Effect.flatMap(activePlaces(now), (active) =>
-        Ref.set(places, new Map(active).set(holder, { key, seen: now })),
-      ),
+      Ref.update(places, (map) => activeIn(map, now).set(holder, { key, seen: now })),
     );
 
   return {

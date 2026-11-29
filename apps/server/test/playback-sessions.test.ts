@@ -56,6 +56,15 @@ afterEach(async () => {
   for (const server of servers.splice(0)) await server.close();
 });
 
+/** Signs the admin in again. */
+const signIn = async (admin: Browser) => {
+  const login = await admin.request("POST", "/api/auth/login", {
+    username: "admin",
+    password: "correct horse battery staple",
+  });
+  expect(login.status).toBe(200);
+};
+
 /** A server with an admin and a channel whose stopped capture wrote five segments. */
 const setUp = async (info: typeof audioInfo = audioInfo) => {
   const server = await startTestServer();
@@ -192,10 +201,22 @@ describe("playback sessions across a restart", () => {
           .where(eq(playbackSessions.id, range.id))
           .pipe(Effect.orDie),
       );
+    const live = await createSession(admin, { _tag: "Live", channelId });
+    const playback = server.service(Playback);
     expect(await stored()).toHaveLength(1);
     expect((await admin.request("POST", "/api/auth/logout")).status).toBe(204);
     expect(await stored()).toHaveLength(0);
     expect((await master(server, range.playlistUrl)).status).toBe(403);
+
+    // The next prune ends what memory still had of them, the live capture hold included.
+    await server.run(playback.prune);
+    const open = await server.run(playback.liveSessions);
+    expect(open.map((session) => session.id)).not.toContain(live.id);
+
+    // Signed in again, the old session stays ended.
+    await signIn(admin);
+    const update = await admin.request("PATCH", `/api/playback/sessions/${range.id}`, {});
+    expect(update.status).toBe(404);
   });
 });
 

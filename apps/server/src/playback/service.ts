@@ -37,7 +37,7 @@
  * never captured before waits for its first segment, so it does not start on the original
  * and stay there.
  */
-import { and, asc, desc, eq, gt, lte, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, lte, notInArray, or, sql } from "drizzle-orm";
 import { Clock, Context, DateTime, Effect, Layer, Option, Ref, Schedule, Semaphore } from "effect";
 import {
   Forbidden,
@@ -103,6 +103,7 @@ import {
   programmes,
   recordings,
   segments,
+  sessions as signIns,
   sources,
   sourceStreams,
 } from "../db/schema.ts";
@@ -145,6 +146,8 @@ export type HlsTarget =
 export const SESSION_IDLE_MILLIS = 24 * 3_600_000;
 /** How far a session's stored last use may lag behind its use in memory (fewer writes). */
 const SEEN_WRITE_MILLIS = 10 * 60_000;
+/** How long a session id nobody has (ended, unknown) is answered from memory as missing. */
+const MISSING_MILLIS = 30_000;
 /** How often sessions unused for {@link SESSION_IDLE_MILLIS} are ended. */
 const PRUNE_EVERY = "10 minutes";
 
@@ -363,8 +366,33 @@ const makePlayback = Effect.gen(function* () {
   const transcoder = yield* Transcoder;
   const bus = yield* EventBus;
   const sessions = yield* Ref.make(new Map<string, OpenSession>());
-  /** One stored session is loaded at a time, so a burst of requests decides it once. */
-  const loading = yield* Semaphore.make(1);
+  /**
+   * One lock per session id while something loads or ends it, so a burst of requests loads a
+   * stored session once and a load never brings back a session that was just ended.
+   */
+  const locks = new Map<string, { readonly lock: Semaphore.Semaphore; users: number }>();
+  const locked =
+    (sessionId: string) =>
+    <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+      Effect.acquireUseRelease(
+        Effect.sync(() => {
+          const entry = locks.get(sessionId) ?? { lock: Semaphore.makeUnsafe(1), users: 0 };
+          entry.users += 1;
+          locks.set(sessionId, entry);
+          return entry;
+        }),
+        (entry) => entry.lock.withPermits(1)(effect),
+        (entry) =>
+          Effect.sync(() => {
+            entry.users -= 1;
+            if (entry.users === 0) locks.delete(sessionId);
+          }),
+      );
+  /**
+   * Session ids found neither in memory nor loadable, until when: a player still fetching for an
+   * ended session does not query the database on every segment.
+   */
+  const missing = new Map<string, number>();
 
   /** Absolute when a public URL is configured; otherwise a path the client resolves. */
   const link = (path: string) => `${config.publicUrl ?? ""}${path}`;
@@ -903,58 +931,7 @@ const makePlayback = Effect.gen(function* () {
     }
     if (source._tag === "Range") yield* requireCaptured(source.channelId, source.range);
     const id = newId();
-    let startAt: number | undefined;
-    let holding = false;
-    switch (source._tag) {
-      case "Live":
-        yield* checkStreams(viewer, source.channelId);
-        holding = yield* holdLive(source.channelId, id);
-        break;
-      case "Recording": {
-        const [resume] = yield* read
-          .select()
-          .from(playbackStates)
-          .where(
-            and(
-              eq(playbackStates.userId, actor.id),
-              eq(playbackStates.targetKind, "Recording"),
-              eq(playbackStates.targetId, source.recordingId),
-            ),
-          )
-          .pipe(Effect.orDie);
-        const playlistStart = stored === undefined ? undefined : retainedRange(stored).startMs;
-        startAt =
-          resume !== undefined && !resume.watched && playlistStart !== undefined
-            ? playlistStart + resume.positionMillis
-            : undefined;
-        break;
-      }
-      case "Range":
-        startAt = DateTime.toEpochMillis(source.range.start);
-        break;
-    }
-    const decision = yield* decide(
-      channelOf(source, stored),
-      id,
-      request,
-      client.origin,
-      yield* firstStreamInfo(source, holding),
-    );
-    const links = playlistLinks(actor, source, stored, id, client, floor, decision);
-    const session: OpenSession = {
-      userId: actor.id,
-      signInId: client.sessionId,
-      request,
-      playlistUrl: link(links.path),
-      ladder: links.ladder,
-      startAt: startAt === undefined ? undefined : toInstant(startAt),
-      createdAt: now,
-      seenAt: now,
-      storedSeenAt: now,
-      deviceName: client.deviceName,
-      origin: client.origin,
-      decision,
-    };
+    // Stored first: a sign-in that ended meanwhile fails here, before anything is held.
     yield* write
       .insert(playbackSessions)
       .values({
@@ -968,8 +945,66 @@ const makePlayback = Effect.gen(function* () {
         seenAt: now,
       })
       .pipe(Effect.orDie);
-    yield* Ref.update(sessions, (map) => new Map(map).set(id, session));
-    return respond(id, session);
+    // What it holds (a capture, a picture place) is let go again when anything below fails.
+    return yield* Effect.onError(
+      Effect.gen(function* () {
+        let startAt: number | undefined;
+        let holding = false;
+        switch (source._tag) {
+          case "Live":
+            yield* checkStreams(viewer, source.channelId);
+            holding = yield* holdLive(source.channelId, id);
+            break;
+          case "Recording": {
+            const [resume] = yield* read
+              .select()
+              .from(playbackStates)
+              .where(
+                and(
+                  eq(playbackStates.userId, actor.id),
+                  eq(playbackStates.targetKind, "Recording"),
+                  eq(playbackStates.targetId, source.recordingId),
+                ),
+              )
+              .pipe(Effect.orDie);
+            const playlistStart = stored === undefined ? undefined : retainedRange(stored).startMs;
+            startAt =
+              resume !== undefined && !resume.watched && playlistStart !== undefined
+                ? playlistStart + resume.positionMillis
+                : undefined;
+            break;
+          }
+          case "Range":
+            startAt = DateTime.toEpochMillis(source.range.start);
+            break;
+        }
+        const decision = yield* decide(
+          channelOf(source, stored),
+          id,
+          request,
+          client.origin,
+          yield* firstStreamInfo(source, holding),
+        );
+        const links = playlistLinks(actor, source, stored, id, client, floor, decision);
+        const session: OpenSession = {
+          userId: actor.id,
+          signInId: client.sessionId,
+          request,
+          playlistUrl: link(links.path),
+          ladder: links.ladder,
+          startAt: startAt === undefined ? undefined : toInstant(startAt),
+          createdAt: now,
+          seenAt: now,
+          storedSeenAt: now,
+          deviceName: client.deviceName,
+          origin: client.origin,
+          decision,
+        };
+        yield* Ref.update(sessions, (map) => new Map(map).set(id, session));
+        return respond(id, session);
+      }),
+      () => close(id),
+    );
   });
 
   /**
@@ -1042,11 +1077,18 @@ const makePlayback = Effect.gen(function* () {
     Effect.gen(function* () {
       const cached = (yield* Ref.get(sessions)).get(sessionId);
       if (cached !== undefined) return cached.userId === userId ? cached : undefined;
-      return yield* loading.withPermits(1)(
+      const now = yield* Clock.currentTimeMillis;
+      if ((missing.get(`${userId}/${sessionId}`) ?? 0) > now) return undefined;
+      return yield* locked(sessionId)(
         Effect.gen(function* () {
           const loaded = (yield* Ref.get(sessions)).get(sessionId);
           if (loaded !== undefined) return loaded.userId === userId ? loaded : undefined;
-          return yield* load(sessionId, userId);
+          const found = yield* load(sessionId, userId);
+          if (found === undefined) {
+            for (const [key, until] of missing) if (until <= now) missing.delete(key);
+            missing.set(`${userId}/${sessionId}`, now + MISSING_MILLIS);
+          }
+          return found;
         }),
       );
     });
@@ -1140,7 +1182,7 @@ const makePlayback = Effect.gen(function* () {
         storedSeenAt: now,
         decision,
       };
-      yield* write
+      const updated = yield* write
         .update(playbackSessions)
         .set({
           signInId: client.sessionId,
@@ -1149,29 +1191,43 @@ const makePlayback = Effect.gen(function* () {
           seenAt: now,
         })
         .where(eq(playbackSessions.id, sessionId))
+        .returning({ id: playbackSessions.id })
         .pipe(Effect.orDie);
-      yield* Ref.update(sessions, (map) => new Map(map).set(sessionId, next));
+      // Ended meanwhile (its sign-in went, someone stopped it): it stays ended.
+      const open =
+        updated.length > 0 &&
+        (yield* Ref.modify(sessions, (map) =>
+          map.has(sessionId)
+            ? ([true, new Map(map).set(sessionId, next)] as const)
+            : ([false, map] as const),
+        ));
+      if (!open) {
+        yield* close(sessionId);
+        return yield* new NotFound({ entity: "playbackSession", id: sessionId });
+      }
       yield* touch(sessionId, actor.id);
       return respond(sessionId, next);
     });
 
   /** Ends a session: forgets it, deletes its row, and lets go of its capture and picture place. */
   const close = (sessionId: string) =>
-    Effect.gen(function* () {
-      const session = yield* Ref.modify(sessions, (map) => {
-        const open = map.get(sessionId);
-        if (open === undefined) return [undefined, map] as const;
-        const next = new Map(map);
-        next.delete(sessionId);
-        return [open, next] as const;
-      });
-      yield* write
-        .delete(playbackSessions)
-        .where(eq(playbackSessions.id, sessionId))
-        .pipe(Effect.orDie);
-      yield* transcoder.release(sessionId);
-      if (session?.request.source._tag === "Live") yield* recorder.releaseLive(sessionId);
-    });
+    locked(sessionId)(
+      Effect.gen(function* () {
+        const session = yield* Ref.modify(sessions, (map) => {
+          const open = map.get(sessionId);
+          if (open === undefined) return [undefined, map] as const;
+          const next = new Map(map);
+          next.delete(sessionId);
+          return [open, next] as const;
+        });
+        yield* write
+          .delete(playbackSessions)
+          .where(eq(playbackSessions.id, sessionId))
+          .pipe(Effect.orDie);
+        yield* transcoder.release(sessionId);
+        if (session?.request.source._tag === "Live") yield* recorder.releaseLive(sessionId);
+      }),
+    );
 
   const endSession = (actor: User, sessionId: string) =>
     Effect.flatMap(ownSession(actor, sessionId), () => close(sessionId));
@@ -1202,7 +1258,20 @@ const makePlayback = Effect.gen(function* () {
       )
       .returning({ id: playbackSessions.id })
       .pipe(Effect.orDie);
-    const ended = new Set([...idle, ...stored.map((row) => row.id)]);
+    // Sessions in memory whose sign-in ended (a logout deletes their row with it).
+    const used = [...new Set(open.map(([, session]) => session.signInId))];
+    const valid =
+      used.length === 0
+        ? new Set<string>()
+        : new Set(
+            (yield* read
+              .select({ id: signIns.id })
+              .from(signIns)
+              .where(and(inArray(signIns.id, used), gt(signIns.expiresAt, now)))
+              .pipe(Effect.orDie)).map((row) => row.id),
+          );
+    const gone = open.filter(([, session]) => !valid.has(session.signInId)).map(([id]) => id);
+    const ended = new Set([...idle, ...gone, ...stored.map((row) => row.id)]);
     for (const sessionId of ended) yield* close(sessionId);
     if (ended.size > 0) {
       yield* Effect.logInfo("Ended unused playback sessions").pipe(
