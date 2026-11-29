@@ -46,14 +46,10 @@ export type Rule = typeof Rule.Type;
 const serverFields = ["id", "ownerId", "createdAt", "offerDeclined"] as const;
 
 /**
- * What someone sends to create a rule; the owner is the caller. `skipRepeats` may be left out
- * (older TV builds) and then means "Only episodes you don't have yet". `offerDeclined` is set
- * only by `POST /rules/:id/offer/decline`.
+ * What someone sends to create a rule; the owner is the caller. `offerDeclined` is set only by
+ * `POST /rules/:id/offer/decline`.
  */
-export const RuleInput = Rule.mapFields((fields) => ({
-  ...Struct.omit(fields, [...serverFields, "skipRepeats"]),
-  skipRepeats: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
-})).annotate({
+export const RuleInput = Rule.mapFields((fields) => Struct.omit(fields, serverFields)).annotate({
   identifier: "RuleInput",
 });
 export type RuleInput = typeof RuleInput.Type;
@@ -62,9 +58,8 @@ export type RuleInput = typeof RuleInput.Type;
 export type RuleDraft = RuleInput;
 
 /**
- * A partial update; absent fields stay as they are, so an older client that does not know
- * `skipRepeats` never resets it. `collectionId: null` sends the rule back to Automatic (an absent
- * key cannot say that).
+ * A partial update; absent fields stay as they are. `collectionId: null` sends the rule back to
+ * Automatic (an absent key cannot say that).
  */
 export const RuleUpdate = Rule.mapFields((fields) => ({
   ...Struct.map(Struct.omit(fields, [...serverFields, "collectionId"]), Schema.optionalKey),

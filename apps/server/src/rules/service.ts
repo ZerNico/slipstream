@@ -600,8 +600,8 @@ const makeRules = Effect.gen(function* () {
     update: (actor: User, ruleId: string, patch: typeof RuleUpdate.Type) =>
       Effect.gen(function* () {
         const current = yield* visible(actor, ruleId);
-        // Fields the patch leaves out keep their value (an older client never resets
-        // `skipRepeats`); `offerDeclined` changes only through its own action.
+        // Fields the patch leaves out keep their value; `offerDeclined` changes only through
+        // its own action.
         const { collectionId, ...rest } = patch;
         const { collectionId: _previous, ...kept } = current;
         // null sends the rule back to Automatic; an absent key keeps its collection.

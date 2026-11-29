@@ -61,11 +61,11 @@ describe("useOverlay: overlays live in the URL (SPEC §11)", () => {
   });
 
   it("closing a pushed overlay goes back through history", async () => {
-    const page = await setup("/rules");
+    const page = await setup("/series");
     await page.click(page.get("open-dialog"));
     await page.click(page.get("close"));
     await page.settle(50);
-    expect(page.url()).toBe("/rules");
+    expect(page.url()).toBe("/series");
     expect(page.current()).toBe("none");
   });
 
@@ -78,7 +78,7 @@ describe("useOverlay: overlays live in the URL (SPEC §11)", () => {
   });
 
   it("a link inside an overlay replaces the overlay's entry, so Back never reopens it", async () => {
-    const page = await setup("/rules");
+    const page = await setup("/series");
     await page.click(page.get("open-dialog"));
     await page.click(page.get("leave"));
     expect(page.url()).toBe("/");

@@ -12,6 +12,7 @@ import { SectionProblem } from "./section-problem.tsx";
 const GB = 1e9;
 
 const placeholderStorage: StorageUsage = {
+  role: "recordings",
   path: "/recordings",
   totalBytes: 2000 * GB,
   freeBytes: 1000 * GB,

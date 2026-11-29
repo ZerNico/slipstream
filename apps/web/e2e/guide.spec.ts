@@ -380,7 +380,7 @@ test.describe("phone 390 × 844", () => {
     page,
   }) => {
     await prepare(page);
-    await page.goto("/rules");
+    await page.goto("/series");
     await page.goto("/guide");
     await page.getByRole("button", { name: "Filter" }).tap();
     await expect(page).toHaveURL(/dlg=filter/u);

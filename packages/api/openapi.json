@@ -11378,7 +11378,8 @@
           "enabled",
           "matcher",
           "padding",
-          "retention"
+          "retention",
+          "skipRepeats"
         ],
         "additionalProperties": false
       },
@@ -15335,6 +15336,7 @@
           }
         },
         "required": [
+          "role",
           "path",
           "totalBytes",
           "freeBytes",

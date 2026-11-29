@@ -231,7 +231,7 @@ describe("mock serves the recording model (recording model §7)", () => {
     expect(rule?.offerDeclined).toBe(true);
   });
 
-  it("keeps a series recording's skipRepeats when an older client leaves it out", async () => {
+  it("keeps a series recording's skipRepeats when an update leaves it out", async () => {
     const { api } = setup();
     const tatort = RuleId.make("tatort");
     await api.call((c) =>

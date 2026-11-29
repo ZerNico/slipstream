@@ -29,6 +29,7 @@ const rule = (overrides: Record<string, unknown> = {}, title: Array<unknown> = [
   matcher: { channels: [], title, categories: [], weekdays: [] },
   padding: { beforeMinutes: 5, afterMinutes: 10 },
   retention: { _tag: "KeepAll" },
+  skipRepeats: true,
   ...overrides,
 });
 const startsWith = (values: Array<string>) => [{ _tag: "StartsWith", values }];

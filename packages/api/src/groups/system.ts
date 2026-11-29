@@ -23,8 +23,7 @@ export type StorageRole = typeof StorageRole.Type;
 
 /** One storage location and how it is used. */
 export const StorageUsage = Schema.Struct({
-  /** Absent from servers that kept everything in one place. */
-  role: Schema.optionalKey(StorageRole),
+  role: StorageRole,
   path: Schema.String,
   totalBytes: Schema.Int,
   freeBytes: Schema.Int,
@@ -36,16 +35,11 @@ export const StorageUsage = Schema.Struct({
 }).annotate({ identifier: "StorageUsage" });
 export type StorageUsage = typeof StorageUsage.Type;
 
-/**
- * The location with `role`; a server that kept everything in one place answers with that one
- * place for both.
- */
+/** The location with `role`. */
 export const storageWith = (
   storage: ReadonlyArray<StorageUsage>,
   role: StorageRole,
-): StorageUsage | undefined =>
-  storage.find((entry) => entry.role === role) ??
-  (storage.some((entry) => entry.role !== undefined) ? undefined : storage[0]);
+): StorageUsage | undefined => storage.find((entry) => entry.role === role);
 
 /** The system page: versions, the ffmpeg self-check, storage and source health. */
 export const SystemInfo = Schema.Struct({

@@ -367,12 +367,13 @@ const tatortRule = {
   },
   padding: { beforeMinutes: 0, afterMinutes: 0 },
   retention: { _tag: "KeepAll" },
+  skipRepeats: true,
 } as const;
 
 describe("series recordings in the contract (recording model §7)", () => {
-  it("decodes a create without skipRepeats (older TV builds) to Only episodes you don't have yet", () => {
-    const decoded = Schema.decodeUnknownSync(RuleInput)(tatortRule);
-    assert.strictEqual(decoded.skipRepeats, true);
+  it("refuses a create that does not say whether to skip repeats", () => {
+    const { skipRepeats: _skip, ...withoutChoice } = tatortRule;
+    assert.throws(() => Schema.decodeUnknownSync(RuleInput)(withoutChoice));
     assert.strictEqual(
       Schema.decodeUnknownSync(RuleInput)({ ...tatortRule, skipRepeats: false }).skipRepeats,
       false,
@@ -434,7 +435,7 @@ layer(
     HttpServer.layerServices,
   ),
 )("secrets, suggestions, retention and sessions round trip", (test) => {
-  test.effect("keeps skipRepeats when an older client PATCHes a rule without it", () =>
+  test.effect("keeps skipRepeats when a PATCH leaves it out", () =>
     Effect.gen(function* () {
       const client = yield* makeClient;
       const created = yield* client.rules.create({
@@ -442,7 +443,7 @@ layer(
       });
       assert.strictEqual(created.skipRepeats, false);
       assert.strictEqual(created.offerDeclined, false);
-      // An older client knows neither field: the rule keeps "Every airing".
+      // A partial update names neither field: the rule keeps "Every airing".
       const renamed = yield* client.rules.update({
         params: { ruleId: created.id },
         payload: { name: "Tatort (Erste)" },

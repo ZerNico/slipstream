@@ -105,7 +105,7 @@ export const rulesGroup = (ctx: MockContext) => {
           // null sends the rule back to Automatic; an absent key keeps its collection.
           const target =
             collectionId === undefined ? found.collectionId : (collectionId ?? undefined);
-          // An absent skipRepeats keeps the rule's choice (older clients never reset it).
+          // Fields the patch leaves out keep their value.
           const updated: Rule = {
             ...kept,
             ...rest,

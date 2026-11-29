@@ -773,10 +773,20 @@ export const makeMockData = (now: number): MockData => {
       },
       storage: [
         {
-          path: "/data",
+          role: "recordings",
+          path: "/recordings",
           totalBytes: 2_000 * GB,
           freeBytes: 1_530 * GB,
           recordingsBytes: 412 * GB,
+          bufferBytes: 0,
+          freeSpaceFloorBytes: 0,
+        },
+        {
+          role: "cache",
+          path: "/cache",
+          totalBytes: 500 * GB,
+          freeBytes: 380 * GB,
+          recordingsBytes: 40 * GB,
           bufferBytes: 58 * GB,
           freeSpaceFloorBytes: 50 * GB,
         },

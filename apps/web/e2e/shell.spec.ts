@@ -180,17 +180,6 @@ test.describe("the renamed navigation (recording model §1)", () => {
   test.describe("desktop", () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
-    test("old /rules addresses land on /series, the id and the search kept", async ({ page }) => {
-      const { rule, f1 } = await seed(page);
-      await page.goto("/rules");
-      await expect(page).toHaveURL(/\/series$/u);
-      await page.goto(`/rules/${rule.id}`);
-      await expect(page).toHaveURL(new RegExp(`/series/${rule.id}$`, "u"));
-      await page.goto(`/rules/new?title=Live%20F1%3A&channel=${encodeURIComponent(f1.id)}`);
-      await expect(page).toHaveURL(/\/series\/new\?/u);
-      expect(new URL(page.url()).searchParams.get("title")).toBe("Live F1:");
-    });
-
     test("G then E opens Series recordings, G then S Settings", async ({ page }) => {
       await signIn(page);
       await page.goto("/guide");

@@ -3,7 +3,7 @@
  * real HTTP server against the fake source's guide: linked collections and their invariant,
  * the collection offer, rule deletion with its collection and its undo, episode history,
  * deleting damaged recordings, "Keep the original", guide repeats and record options per
- * viewer, and older clients that do not know `skipRepeats`.
+ * viewer, and partial rule updates.
  *
  * Library rows the recorder would write (finished, failed and replaced recordings) are seeded
  * straight into the database.
@@ -150,6 +150,7 @@ const ruleBody = (name: string, channelId: string, prefix: string, extra = {}) =
   },
   padding: { beforeMinutes: 0, afterMinutes: 0 },
   retention: { _tag: "KeepAll" },
+  skipRepeats: true,
   ...extra,
 });
 
@@ -236,16 +237,17 @@ const seedRecording = async (options: {
 };
 
 describe("series recordings and their linked collections", () => {
-  it("keeps skipRepeats when an older client PATCHes a rule without it", async () => {
+  it("keeps skipRepeats when a PATCH leaves it out, and refuses a create without it", async () => {
     const rule = await createRule(
       admin,
-      ruleBody("Every airing", f1.id, "Old Client", { skipRepeats: false }),
+      ruleBody("Every airing", f1.id, "Partial", { skipRepeats: false }),
     );
     expect(rule).toMatchObject({ skipRepeats: false, offerDeclined: false });
     const renamed = await admin.request("PATCH", `/api/rules/${rule.id}`, { name: "Renamed" });
     expect(renamed.json).toMatchObject({ name: "Renamed", skipRepeats: false });
-    const created = await createRule(admin, ruleBody("Default", f1.id, "New Client"));
-    expect(created.skipRepeats).toBe(true);
+    const { skipRepeats: _skip, ...noChoice } = ruleBody("No choice", f1.id, "N");
+    const missing = await admin.request("POST", "/api/rules", noChoice);
+    expect(missing.status).toBe(400);
     const stored = (await admin.request("GET", `/api/rules/${rule.id}`)).json as Rule;
     expect(stored.skipRepeats).toBe(false);
   });
