@@ -56,8 +56,8 @@ Where the words go:
   named by its result, *Already recorded* / *Already scheduled*, never "Skipped".
 - German library view "Sammlungen & Serien" becomes **"Sammlungen & Sendungen"**, so *Serien*
   means one thing. English keeps "Collections & shows".
-- Route: `/series`, `/series/new`, `/series/$id`; `/rules*` redirects (old links, bookmarks). The
-  shortcut becomes `G` `E` (`G` `S` is Settings).
+- Route: `/series`, `/series/new`, `/series/$id`. The shortcut becomes `G` `E` (`G` `S` is
+  Settings).
 
 ## 2. The model in plain words
 
@@ -77,7 +77,7 @@ What is stored:
 
 | Stored | Holds | Notes |
 | --- | --- | --- |
-| `Rule` (shown as series recording) | matcher, padding, retention, `collectionId?`, **`skipRepeats`** (new, default true; shown as *Only episodes you don't have yet*), **`offerDeclined`** (new, read-only in the API, set by its own action), `exportTemplate?` | `seriesRule()` is still the one constructor for "Record every…" |
+| `Rule` (shown as series recording) | matcher, padding, retention, `collectionId?`, **`skipRepeats`** (new, default true; shown as *Only episodes you don't have yet*), **`offerDeclined`** (new, read-only in the API, set by its own action) | `seriesRule()` is still the one constructor for "Record every…" |
 | `Collection` | name, rank, layout, labels, retention?, **source**: `Own { matcher }` or `FollowsRule { ruleId }` (new) | the stored row always keeps a non-empty matcher: for a linked collection it is a **snapshot** of the rule's *what* conditions, rewritten with every rule save; only `resolveCollections` turns a stored collection into a usable one (§3.4) |
 | `Recording` | ProgrammeInfo snapshot, state, problems, `ruleId?`, … **`replacesId?`**, **`replacedById?`**, **`hiddenAt?`**, **`rerunOutcome?`**, **`rerunUntil?`**, **`rerunAttempts`** (new) | only terminal rerun outcomes are stored; *looking* and *scheduled* are derived on every plan (§3.7) |
 | `RecordingOwner` | + **`addedByRuleId?`** (new) | lets *Undo* after *Record series* take back exactly the owners it added (§5.3) |
@@ -606,8 +606,8 @@ their series' count and *Undo* can take it back exactly. A declined recording
 
 ## 6. Data model and migration
 
-One drizzle migration (`pnpm --filter server db:generate`), forward-only, written only by the
-server work package:
+What this model added to the database (since folded into the baseline migration,
+`apps/server/drizzle/*_baseline`):
 
 | Table | Change | Existing rows |
 | --- | --- | --- |
@@ -645,9 +645,8 @@ call (it sends `seriesRule(...)`, which sets `skipRepeats: true`).
 test):
 
 - `Rule`: `skipRepeats: boolean`, `offerDeclined: boolean` (read-only). `RuleInput` (create):
-  `skipRepeats` optional, decodes to `true`, so older TV builds keep working; it does not take
-  `offerDeclined`. `RuleUpdate` (PATCH): `skipRepeats` optional, **omitted means keep**, so an
-  older client editing a rule never resets it (contract test with an old-client body).
+  `skipRepeats` required; it does not take `offerDeclined`. `RuleUpdate` (PATCH): every field
+  optional, **omitted means keep** (contract test with a partial body).
 - `POST /rules/:id/offer/decline` → `Rule` (sets `offerDeclined`). `GET /rules/:id/offer` →
   `{ offer?: CollectionOffer }`. `RulePreview` gains `offer?: CollectionOffer` (`{ name, layout,
   groups: number, examples }`).
@@ -822,7 +821,7 @@ retention writes history only for good recordings.
 **Server** (`apps/server/test`): migration linking fixture; linked collection after rule delete
 (keep/remove) and after user delete; invariant on *Goes to* change; non-admin linked edit unlinks;
 offer decline; history count/forget; delete with `history=skip` / `rerun=stop`; keep-original;
-`/guide/repeats` filtered by access; record-options `Owned` vs `Repeat`; undo window; old-client
+`/guide/repeats` filtered by access; record-options `Owned` vs `Repeat`; undo window; a partial
 PATCH keeps `skipRepeats`.
 
 **Web unit + e2e**: programme sheet kinds, `Owned`/`Repeat` states and the offer line; editor

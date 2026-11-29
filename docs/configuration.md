@@ -183,6 +183,10 @@ readable by its own user only.
 `/recordings` holds the recordings themselves. Back it up if you want to keep them; losing it
 loses recordings but nothing else. `/cache` needs no backup.
 
+Settings saved in the web app live in the database. A stored setting the server cannot read (a
+hand-edited or damaged row) stops it at startup with a log line naming the setting; save it again
+from a working copy, or delete that row from the `settings` table to go back to the defaults.
+
 ## Development
 
 `pnpm dev` uses the same variables, set per checkout by `scripts/dev-state.ts`: loopback only, a

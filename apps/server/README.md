@@ -44,29 +44,29 @@ Do not put the database on a FUSE or network share (on Unraid: `/mnt/cache/...`,
 
 ## Layout
 
-| Path               | What                                                                       |
-| ------------------ | -------------------------------------------------------------------------- |
-| `src/config.ts`    | `ServerConfig`: environment variables validated with Schema                |
-| `src/db/`          | Drizzle schema, the `Db` service (writer + read-only connection), migrator |
-| `drizzle/`         | Generated migrations; `*_guide_search` is the hand-written FTS5 index      |
-| `src/auth/`        | scrypt passwords, sessions, devices, device codes, rate limits, signing    |
-| `src/http/`        | API handlers, the `Authentication` middleware (cookie + CSRF, bearer), HLS |
-| `src/sources/`     | Source CRUD with write-only secrets, refresh and import, refresh schedule  |
-| `src/guide/`       | Time windows, now/next, full-text search                                   |
-| `src/rules/`       | Rules and their previews                                                   |
-| `src/collections/` | Collections, ranking and previews                                          |
-| `src/recordings/`  | Library with group paths, caller progress, one-off recordings, conflicts   |
-| `src/recorder/`    | The `Recorder` service over `@slipstream/recorder`, its SQLite ports       |
-| `src/household/`   | The caller's account kind and access policy (`Viewer`), shared checks      |
-| `src/profiles/`    | Household profiles and accounts, PINs, switching a browser or household TV |
-| `src/guests/`      | Guests and their invite links                                              |
-| `src/settings/`    | Recording settings (default extra time, artwork order), playback settings  |
-| `src/programmes/`  | Per-profile record options for a programme                                 |
-| `src/artwork/`     | The artwork resolver over guide images and frames, and the frame grabber   |
-| `src/streams/`     | Each source's stream budget and who uses it                                |
-| `src/system/`      | System info, hardware encoder detection, mDNS announcement                 |
-| `src/hls/`         | Playlists from the segment index, byte ranges                              |
-| `src/playback/`    | Playback sessions (signed playlist URLs) and resume positions              |
+| Path               | What                                                                        |
+| ------------------ | --------------------------------------------------------------------------- |
+| `src/config.ts`    | `ServerConfig`: environment variables validated with Schema                 |
+| `src/db/`          | Drizzle schema, the `Db` service (writer + read-only connection), migrator  |
+| `drizzle/`         | Migrations: one baseline (with the hand-written FTS5 guide index), then new |
+| `src/auth/`        | scrypt passwords, sessions, devices, device codes, rate limits, signing     |
+| `src/http/`        | API handlers, the `Authentication` middleware (cookie + CSRF, bearer), HLS  |
+| `src/sources/`     | Source CRUD with write-only secrets, refresh and import, refresh schedule   |
+| `src/guide/`       | Time windows, now/next, full-text search                                    |
+| `src/rules/`       | Rules and their previews                                                    |
+| `src/collections/` | Collections, ranking and previews                                           |
+| `src/recordings/`  | Library with group paths, caller progress, one-off recordings, conflicts    |
+| `src/recorder/`    | The `Recorder` service over `@slipstream/recorder`, its SQLite ports        |
+| `src/household/`   | The caller's account kind and access policy (`Viewer`), shared checks       |
+| `src/profiles/`    | Household profiles and accounts, PINs, switching a browser or household TV  |
+| `src/guests/`      | Guests and their invite links                                               |
+| `src/settings/`    | Recording settings (default extra time, artwork order), playback settings   |
+| `src/programmes/`  | Per-profile record options for a programme                                  |
+| `src/artwork/`     | The artwork resolver over guide images and frames, and the frame grabber    |
+| `src/streams/`     | Each source's stream budget and who uses it                                 |
+| `src/system/`      | System info, hardware encoder detection, mDNS announcement                  |
+| `src/hls/`         | Playlists from the segment index, byte ranges                               |
+| `src/playback/`    | Playback sessions (signed playlist URLs) and resume positions               |
 
 ## Database
 
@@ -88,7 +88,9 @@ through `channels.guide_channel_id`, so remapping a channel needs no re-import.
 - Apps send `Authorization: Bearer <device token>`; tokens come from a password sign-in with a
   `device`, or from the device-code flow. Device tokens are revocable and extended on use.
 - Only SHA-256 hashes of session and device secrets are stored.
-- HLS URLs carry a signed `token` valid for six hours and one playlist or capture.
+- HLS URLs carry a signed `token` for one playlist or capture. It has no expiry of its own and dies
+  with the sign-in it was issued under; every playlist request checks the sign-in and what its
+  user may see, every segment request the sign-in.
 - Household profiles added in the app have no password; people switch to them
   (`POST /api/profiles/{id}/switch`) with their four-digit PIN when one is set, or for an admin
   profile without a PIN with its password. Wrong PINs count against the sign-in rate limit. A
@@ -102,8 +104,8 @@ through `channels.guide_channel_id`, so remapping a channel needs no re-import.
 
 ## Artwork and streams
 
-Every library entry and `GET /api/artwork` resolve artwork with the domain's `resolveArtwork`
-and the household's order: the guide image, a frame from the recording, else generated
+Every library entry carries its artwork, resolved with the domain's `resolveArtwork` and the
+household's order: the guide image, a frame from the recording, else generated
 artwork. A background grabber looks every 30 seconds for recordings that have captured past
 their frame moment (10 minutes into the programme, the middle of short ones), and takes the
 first picture that is not black from a one-minute window with ffmpeg. A window of only black

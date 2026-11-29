@@ -261,7 +261,7 @@ Slipstream is meant to be exposed through a reverse proxy, so authentication is 
 ## Ideas not built yet
 
 Designed or wanted, but not in the code today: Xtream Codes, HDHomeRun and single-URL sources (the schema knows them, refresh
-does not), recording files in `.mkv`/`.mp4` or named by a rule's path template, importing existing
+does not), recording files in `.mkv`/`.mp4` or named by a path template of their own, importing existing
 recording folders, a rolling buffer per channel, M3U/HDHomeRun output so Plex or Jellyfin can use
 Slipstream as a tuner, OIDC sign-in, notifications, offline downloads on the phone, trickplay
 thumbnails and spoiler protection.
