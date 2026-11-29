@@ -224,8 +224,8 @@ previous segment, so the AAC frames of neighbouring segments hand over without a
 or a click. "Simultaneous picture conversions" limits how many are in use at once (no limit by
 default; "Automatic" is about four, one per four cores in software). Each session holds at most
 one place: the conversion of the rung it fetched last, so switching rungs moves its place
-rather than taking a second; it counts for 45 seconds after the last fetch, or until the session
-ends. A session whose every rung converts the picture holds its place from the start; when none
+rather than taking a second; it counts for 45 seconds after the last fetch (then it is let go),
+or until the session ends. A session whose every rung converts the picture holds its place from the start; when none
 is free, a device that plays the original picture gets the original alone (logged), one that
 cannot waits for the converter. A session whose ladder starts with the original takes a place
 only when its player steps down to a converted rung; when none is free, that rung's segments
@@ -252,6 +252,16 @@ URL for as long as it plays and only loads another when the ladder changes (a pi
 stereo while catching up, another audio language for a player that plays only the first track).
 Clients never report their bandwidth: the player adapts within the ladder.
 
+Sessions are stored in the database (what each was asked to play, under which sign-in, when it
+was last used) and cached in memory. A server that restarted loads a session when its player or
+client next asks for it and decides its ladder again from the stored request, so a player that
+reloads its multivariant playlist (error recovery, back from the background) plays on; the
+ladder may differ from before, and the multivariant playlist answers with the session's ladder
+as it is now whatever ladder its URL names. A live session takes its capture again on its
+player's next fetch. Any playlist or segment request of a session counts as its use; a session
+dies with its sign-in, and one nobody ended is ended once unused for a day, letting go of its
+capture and its picture place.
+
 ## Domain model
 
 The schemas live in `packages/domain`; the SQLite tables in `apps/server/src/db/schema.ts`.
@@ -269,6 +279,7 @@ The schemas live in `packages/domain`; the SQLite tables in `apps/server/src/db/
 | Collection                | An optional library group: a matcher and a layout of named title parts                               |
 | User, device, session     | Accounts, devices with their own revocable tokens, sign-ins                                          |
 | Playback state            | Per user and recording or programme: resume position, watched                                        |
+| Playback session          | What a player was asked to play (source, capabilities, quality), its sign-in, when last used         |
 | Stream info, capabilities | What ffprobe saw on a stream, and what a device reported it can play                                 |
 
 Two people recording the same programme share one recording with two owners.

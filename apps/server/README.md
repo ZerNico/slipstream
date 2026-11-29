@@ -95,6 +95,12 @@ through `channels.guide_channel_id`, so remapping a channel needs no re-import.
   (`/hls/<kind>/<id>/ladder-<id>.m3u8`); each rung's media playlist in it
   (`/hls/<kind>/<id>/<rung>.m3u8`, `original` or a conversion variant) carries its own token, and
   so does every segment link, with the rung in it.
+- Playback sessions are stored (`playback_sessions`: the request, the sign-in, when last used)
+  and cached in memory. After a restart a session is loaded when its player or client next asks
+  and its ladder decided again, so the multivariant playlist keeps answering (whatever ladder its
+  URL names); a live one takes its capture again. A session dies with its sign-in, and one nobody
+  ended is ended once no playlist or segment of it was fetched for 24 hours, letting go of its
+  capture and picture place.
 - Household profiles added in the app have no password; people switch to them
   (`POST /api/profiles/{id}/switch`) with their four-digit PIN when one is set, or for an admin
   profile without a PIN with its password. Wrong PINs count against the sign-in rate limit. A

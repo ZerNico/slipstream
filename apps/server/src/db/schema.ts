@@ -39,7 +39,7 @@ import {
   type Role,
   type SourceHealth,
 } from "@slipstream/domain";
-import type { StoredStreamInfo } from "./codec.ts";
+import type { StoredPlaybackRequest, StoredStreamInfo } from "./codec.ts";
 
 const table = sqliteTableCreator((name) => name, "snake_case");
 
@@ -671,5 +671,36 @@ export const playbackStates = table(
   (t) => [
     primaryKey({ columns: [t.userId, t.targetKind, t.targetId] }),
     index("playback_states_updated_idx").on(t.userId, t.updatedAt),
+  ],
+);
+
+/**
+ * Playback sessions (`playback/service.ts`): what each was asked to play, so its multivariant
+ * playlist can be decided again after a restart. They die with their sign-in and are pruned once
+ * unused for a day; the ladder itself is decided anew from the request when loaded.
+ */
+export const playbackSessions = table(
+  "playback_sessions",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** The sign-in it was created or last updated under; its playlist tokens die with it. */
+    signInId: text()
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    /** The `PlaybackSessionRequest` as its JSON codec writes it (`storePlaybackRequest`). */
+    request: json<StoredPlaybackRequest>().notNull(),
+    deviceName: text(),
+    origin: text().$type<"home" | "away">().notNull(),
+    createdAt: millis().notNull(),
+    /** When it was last created, updated or fetched from (written at most every few minutes). */
+    seenAt: millis().notNull(),
+  },
+  (t) => [
+    index("playback_sessions_sign_in_idx").on(t.signInId),
+    index("playback_sessions_user_idx").on(t.userId),
+    index("playback_sessions_seen_idx").on(t.seenAt),
   ],
 );

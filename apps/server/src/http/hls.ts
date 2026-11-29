@@ -6,9 +6,10 @@
  * checks that the sign-in still holds and its user still sees the channel or recording, and
  * every segment request that the sign-in still holds. Segment access needs no lookup of its own:
  * a segment token opens only its playlist's window, which for live ends a few target durations
- * past the live edge and moves on with every playlist reload. Live playlists and their segments also
- * carry the playback `session`, and every such request keeps that viewer's hold on the capture
- * alive (a viewer that stops fetching is released after the idle timeout).
+ * past the live edge and moves on with every playlist reload. Playlist and segment tokens carry
+ * their playback session (`p`), and every request counts as that session's use; live ones also
+ * carry the `session` query parameter, and keep that viewer's hold on the capture alive (a viewer
+ * that stops fetching is released after the idle timeout).
  *
  * A playback session's URL is its multivariant playlist (`/hls/live/<channel>/ladder-<id>.m3u8`,
  * `hls/master.ts`), which lists one media playlist per rung of its ladder:
@@ -182,15 +183,17 @@ export const HlsRoutes = Layer.effectDiscard(
     const servingOriginal = new Map<string, { readonly name: string; readonly at: number }>();
 
     /**
-     * Tells playback that the request's live session (`session` query parameter) is still
-     * watching, so its capture is not released as idle. Returns the session id for links.
+     * Tells playback that the grant's session (`p`, or a live request's `session` query
+     * parameter) is still in use: it is not pruned as idle, and a live one keeps (or takes
+     * again) its hold on the capture. Returns the live session id for links.
      */
-    const stillWatching = (userId: string) =>
+    const stillWatching = (grant: typeof HlsGrant.Type) =>
       Effect.gen(function* () {
-        const sessionId = yield* queryParam("session");
-        if (sessionId === "") return undefined;
-        yield* playback.touch(sessionId, userId);
-        return sessionId;
+        const query = yield* queryParam("session");
+        const liveSession = query === "" ? undefined : query;
+        const sessionId = grant.p ?? liveSession;
+        if (sessionId !== undefined) yield* playback.touch(sessionId, grant.u);
+        return liveSession;
       });
 
     /** The grant in the request's token if it is valid for `scope`. */
@@ -280,7 +283,11 @@ export const HlsRoutes = Layer.effectDiscard(
         const stream = liveEdgeOf !== undefined ? liveStream(liveEdgeOf) : (grant.k ?? rung);
         const holder = grant.p ?? stream;
         const served = yield* servedVariant(grant, rung, parsed, holder, stream);
-        if (served === undefined) return "stored" as const;
+        if (served === undefined) {
+          // The session fetches the original now: its old rung stops converting ahead.
+          yield* transcoder.fetchedStored(holder);
+          return "stored" as const;
+        }
         const { name, variant } = served;
         const request = {
           name,
@@ -339,7 +346,9 @@ export const HlsRoutes = Layer.effectDiscard(
 
     /**
      * A session's multivariant playlist: the media playlists of its ladder as it is now (the
-     * grant's session, `p`); 404 once the session ended.
+     * grant's session, `p`), whatever ladder the URL names (its name only makes players load
+     * another URL when an update changes the ladder); decided again from the stored session
+     * after a restart. 404 once the session ended or was pruned.
      */
     const master = (grant: typeof HlsGrant.Type) =>
       Effect.gen(function* () {
@@ -353,15 +362,15 @@ export const HlsRoutes = Layer.effectDiscard(
       const grant = yield* authorise(scopes.live(channelId), { _tag: "Channel", channelId });
       if (grant === undefined) return forbidden;
       if (isLadder(grant.x)) {
-        yield* stillWatching(grant.u);
+        yield* stillWatching(grant);
         return yield* master(grant);
       }
-      const attempt = Effect.flatMap(stillWatching(grant.u), (sessionId) =>
+      const attempt = Effect.flatMap(stillWatching(grant), (sessionId) =>
         hls.live(channelId, grant, sessionId),
       );
       // A player waiting for the first segment is watching, so its hold on the capture
       // stays fresh (in memory) while it waits.
-      const keepWatching = stillWatching(grant.u).pipe(
+      const keepWatching = stillWatching(grant).pipe(
         Effect.repeat(Schedule.spaced(KEEP_WATCHING_EVERY)),
       );
       const body = yield* Effect.scoped(
@@ -386,6 +395,7 @@ export const HlsRoutes = Layer.effectDiscard(
         recordingId,
       });
       if (grant === undefined) return forbidden;
+      yield* stillWatching(grant);
       const media = yield* hls.recording(recordingId, grant);
       // A deleted recording has no playlist of any kind, even with a token signed before.
       if (isLadder(grant.x)) return media === undefined ? notFound : yield* master(grant);
@@ -407,6 +417,7 @@ export const HlsRoutes = Layer.effectDiscard(
         channelId,
       });
       if (grant === undefined) return forbidden;
+      yield* stillWatching(grant);
       if (isLadder(grant.x)) return yield* master(grant);
       return playlist(yield* hls.range(channelId, from, to, grant));
     });
@@ -428,8 +439,10 @@ export const HlsRoutes = Layer.effectDiscard(
           if (segment === undefined) return notFound;
           // A segment token opens only the window of the playlist that linked it.
           if (!insideWindow(grant, segment)) return forbidden;
-          const liveSession = yield* stillWatching(grant.u);
+          const liveSession = yield* stillWatching(grant);
           if (grant.x === undefined || grant.x === ORIGINAL_RUNG || isLadder(grant.x)) {
+            // Stepped up to the original: a converted rung it fetched stops converting ahead.
+            if (grant.p !== undefined) yield* transcoder.fetchedStored(grant.p);
             return yield* serveFile(segment.file, segment.slice);
           }
           const file = yield* converted(

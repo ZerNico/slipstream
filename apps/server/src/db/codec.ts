@@ -2,6 +2,7 @@
  * Small conversions between SQLite rows and domain values.
  */
 import { DateTime, Option, Schema } from "effect";
+import { PlaybackSessionRequest } from "@slipstream/api";
 import { type Instant, StreamInfo } from "@slipstream/domain";
 
 const StreamInfoJson = Schema.toCodecJson(StreamInfo);
@@ -19,6 +20,21 @@ export const storeStreamInfo = Schema.encodeSync(StreamInfoJson);
  */
 export const readStreamInfo = (stored: unknown): StreamInfo | undefined =>
   Option.getOrUndefined(Schema.decodeUnknownOption(StreamInfoJson)(stored));
+
+const PlaybackRequestJson = Schema.toCodecJson(PlaybackSessionRequest);
+
+/** A `PlaybackSessionRequest` as its JSON column holds it (instants as ISO strings). */
+export type StoredPlaybackRequest = typeof PlaybackRequestJson.Encoded;
+
+/** A `PlaybackSessionRequest` for its JSON column. */
+export const storePlaybackRequest = Schema.encodeSync(PlaybackRequestJson);
+
+/**
+ * A `PlaybackSessionRequest` from its JSON column; `undefined` for one an older server wrote
+ * that no longer decodes (the session is then gone, as if pruned).
+ */
+export const readPlaybackRequest = (stored: unknown): PlaybackSessionRequest | undefined =>
+  Option.getOrUndefined(Schema.decodeUnknownOption(PlaybackRequestJson)(stored));
 
 /** Epoch milliseconds from the database to an instant. */
 export const toInstant = (millis: number): Instant => DateTime.makeUnsafe(millis);

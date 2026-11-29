@@ -34,9 +34,9 @@
  *   segments counts once (everyone watching a channel live at its edge on the same rung,
  *   `liveStream`), any other session on its own (`sessionStream`: a recording, a range, live
  *   behind the edge). A place counts for {@link VIDEO_IDLE_MILLIS} after the session last
- *   fetched, or until it ends (`release`). Over the limit, a device that plays the original
- *   picture gets it (the segment routes and `withOriginalVideo` in the domain); one that cannot
- *   waits for a picture job. Picture jobs run per encoder kind up to as many at a time as the
+ *   fetched (then it is let go), or until it ends (`release`). Over the limit, a device that
+ *   plays the original picture gets it (the segment routes and `withOriginalVideo` in the
+ *   domain); one that cannot waits for a picture job. Picture jobs run per encoder kind up to as many at a time as the
  *   setting allows conversions; with no limit up to {@link UNLIMITED_HARDWARE_JOBS} on a
  *   hardware encoder (beyond what any GPU encodes in real time) or one per core in software, so
  *   a busy server slows every conversion down a little instead of starting an unbounded number
@@ -461,10 +461,22 @@ const makeTranscoder = Effect.gen(function* () {
   });
   yield* sweep.pipe(Effect.repeat(Schedule.spaced(SWEEP_EVERY)), Effect.forkScoped);
 
+  /**
+   * The places still in use at `now`: a place nobody fetched from for {@link VIDEO_IDLE_MILLIS}
+   * is let go here, so sessions that vanished without ending leave nothing behind.
+   */
+  const activePlaces = (now: number) =>
+    Ref.modify(places, (map) => {
+      const active = new Map([...map].filter(([, place]) => now - place.seen < VIDEO_IDLE_MILLIS));
+      return [active, active.size === map.size ? map : active] as const;
+    });
+
   /** `holder`'s place is the picture conversion `key` from now on (it moves, never doubles). */
   const hold = (holder: string, key: string) =>
     Effect.flatMap(Clock.currentTimeMillis, (now) =>
-      Ref.update(places, (map) => new Map(map).set(holder, { key, seen: now })),
+      Effect.flatMap(activePlaces(now), (active) =>
+        Ref.set(places, new Map(active).set(holder, { key, seen: now })),
+      ),
     );
 
   return {
@@ -492,6 +504,21 @@ const makeTranscoder = Effect.gen(function* () {
         }
         return yield* ensure(request);
       }),
+    /**
+     * `holder` fetched a segment that is not converted (the original rung, or a converted rung's
+     * segment served as stored while every picture conversion is in use): whatever live rung it
+     * fetched before stops converting ahead at once, unless someone else still fetches it.
+     */
+    fetchedStored: (holder: string) =>
+      Effect.gen(function* () {
+        // Called for every such segment: nothing to do for a session at no live rung.
+        const fetching = [...(yield* Ref.get(live)).values()].some((variants) =>
+          [...variants.values()].some((conversion) => conversion.fetchers.has(holder)),
+        );
+        if (fetching) yield* fetchLive(holder, undefined, yield* Clock.currentTimeMillis);
+      }),
+    /** The sessions holding a picture place, expired or not (for tests and diagnostics). */
+    holders: Effect.map(Ref.get(places), (map) => [...map.keys()]),
     /** The live conversions of a channel someone at its edge fetched recently, to convert ahead. */
     liveInUse: (channelId: string) =>
       Effect.gen(function* () {
@@ -539,10 +566,7 @@ const makeTranscoder = Effect.gen(function* () {
         );
         const allowed = pictureConversionCount(limit, encoder, cores);
         if (allowed === undefined) return false;
-        const now = yield* Clock.currentTimeMillis;
-        const active = [...(yield* Ref.get(places))].filter(
-          ([, place]) => now - place.seen < VIDEO_IDLE_MILLIS,
-        );
+        const active = [...(yield* activePlaces(yield* Clock.currentTimeMillis))];
         if (active.some(([other]) => other === holder)) return false;
         const keys = new Set(active.map(([, place]) => place.key));
         return !keys.has(key) && keys.size >= allowed;

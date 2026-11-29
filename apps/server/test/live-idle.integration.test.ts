@@ -5,12 +5,16 @@
  *   after the idle timeout and its ffmpeg stops once the channel stopped lingering, while a session that keeps fetching and a
  *   recording on another channel keep theirs; a viewer that comes back holds a capture again;
  * - a capture the source refuses at once still gets its `captures` row (failed) and keeps
- *   ffmpeg's own log lines in `capture_logs`.
+ *   ffmpeg's own log lines in `capture_logs`;
+ * - a live session survives a restart (the player's next fetch holds a capture again), and one
+ *   nobody used for a day is ended, letting go of its hold.
  */
 import { execFile, spawnSync } from "node:child_process";
 import { promisify } from "node:util";
 import { startFakeSource } from "@slipstream/fake-source";
 import { describe, expect, it } from "vitest";
+import { Playback, SESSION_IDLE_MILLIS } from "../src/playback/service.ts";
+import { Recorder } from "../src/recorder/engine.ts";
 import { Browser, startTestServer, type TestServer } from "./harness.ts";
 import { fetchMedia } from "./support.ts";
 
@@ -213,6 +217,55 @@ describe.skipIf(!hasFfmpeg)("live viewers and capture rows with real ffmpeg", ()
         expect(log.some((line) => line.message.includes("403"))).toBe(true);
         expect(log.some((line) => line.message.startsWith("source refused stream"))).toBe(true);
         expect(log.some((line) => line.message.startsWith("capture starting"))).toBe(true);
+      } finally {
+        await server.close();
+        await fake.close();
+      }
+      expect(await ffmpegChildren()).toEqual([]);
+    },
+  );
+
+  it(
+    "takes the capture again for a live session after a restart, and lets it go once unused",
+    { timeout: 120_000 },
+    async () => {
+      const fake = await startFakeSource();
+      const settings = {
+        recorder: { segmentSeconds: 2, endGraceMs: 3000, keepRunningMs: 3000 },
+      };
+      const first = await startTestServer(settings);
+      let server = first;
+      try {
+        const { admin, channelIds } = await withSource(server, fake.url);
+        const [channelId] = channelIds;
+        const session = await liveSession(admin, channelId!);
+        expect((await fetchMedia(session.playlistUrl, server.url)).status).toBe(200);
+        expect(await activeOn(admin, channelId!)).toBe(1);
+
+        await server.stop();
+        server = await startTestServer(settings, { root: first.root });
+        const client = new Browser(server.url);
+        for (const [name, value] of admin.cookies) client.cookies.set(name, value);
+        // The player comes back with the URL it has: the stored session holds a capture again.
+        expect((await fetchMedia(session.playlistUrl, server.url)).status).toBe(200);
+        await expect
+          .poll(() => activeOn(client, channelId!), { timeout: 20_000, interval: 500 })
+          .toBe(1);
+
+        // Unused for a day (no player fetched, nobody ended it): ending it lets go of its hold.
+        const recorder = server.service(Recorder);
+        const holders = async () =>
+          (await server.run(recorder.streams)).flatMap((stream) =>
+            stream.consumers.map((consumer) => consumer.id),
+          );
+        expect(await holders()).toContain(session.id);
+        server.advance(SESSION_IDLE_MILLIS + 60_000);
+        await server.run(server.service(Playback).prune);
+        expect(await holders()).not.toContain(session.id);
+        await expect
+          .poll(() => activeOn(client, channelId!), { timeout: 20_000, interval: 500 })
+          .toBe(0);
+        expect((await fetch(new URL(session.playlistUrl, server.url))).status).toBe(404);
       } finally {
         await server.close();
         await fake.close();

@@ -10,6 +10,7 @@ import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Deferred, Effect, Fiber, Layer, Ref, Schedule, Stream } from "effect";
+import { TestClock } from "effect/testing";
 import { ChannelId, RecordingId } from "@slipstream/domain";
 import { FfmpegRunner } from "@slipstream/recorder";
 import { ServerConfig } from "../src/config.ts";
@@ -22,6 +23,7 @@ import {
   type SegmentRequest,
   sessionStream,
   Transcoder,
+  VIDEO_IDLE_MILLIS,
 } from "../src/transcode/service.ts";
 import { parseVariant } from "../src/transcode/variant.ts";
 import { tempDir, testSettings } from "./support.ts";
@@ -438,6 +440,38 @@ describe("Transcoder", () => {
         // Converted and its source still there: the next sweep keeps it.
         yield* transcoder.sweep;
         assert.isTrue(existsSync(file ?? ""));
+      }),
+    ),
+  );
+
+  it.effect("lets go of a place nobody fetched from for a while", () =>
+    withTranscoder((transcoder) =>
+      Effect.gen(function* () {
+        yield* transcoder.hold("gone", "ch1/x");
+        yield* transcoder.hold("watching", "ch2/x");
+        assert.deepStrictEqual((yield* transcoder.holders).toSorted(), ["gone", "watching"]);
+        yield* TestClock.adjust(VIDEO_IDLE_MILLIS - 1000);
+        yield* transcoder.hold("watching", "ch2/x");
+        yield* TestClock.adjust(1000);
+        // A session that vanished without ending leaves no place behind.
+        assert.isFalse(yield* transcoder.videoBusy("next", "ch3/x", "software", "2"));
+        assert.deepStrictEqual(yield* transcoder.holders, ["watching"]);
+      }),
+    ),
+  );
+
+  it.live("stops converting a live rung ahead once its session fetches a stored segment", () =>
+    withTranscoder((transcoder, runs, root) =>
+      Effect.gen(function* () {
+        yield* Deferred.succeed(runs.gate, undefined);
+        const names = Effect.map(transcoder.liveInUse("ch"), (list) =>
+          list.map((conversion) => conversion.name),
+        );
+        yield* transcoder.segment(request(root, smaller, 1), atEdge("s1"));
+        assert.deepStrictEqual(yield* names, [smaller]);
+        // Every picture conversion is in use, or it stepped up to the original.
+        yield* transcoder.fetchedStored("s1");
+        assert.deepStrictEqual(yield* names, []);
       }),
     ),
   );
