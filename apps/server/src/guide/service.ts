@@ -1,5 +1,5 @@
 /**
- * Guide queries (PLAN 6.4): programmes by time window, now/next per channel, full-text search
+ * Guide queries: programmes by time window, now/next per channel, full-text search
  * (FTS5) and single programmes. Programmes are stored per XMLTV channel and reach curated
  * channels through `channels.guide_channel_id`. What a person asks for is filtered to the
  * channels their profile sees (SPEC 7.8); `between` and `programme` are the unfiltered view the

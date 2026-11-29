@@ -1,5 +1,5 @@
 /**
- * Local network discovery (PLAN 6.9): the server announces itself over mDNS / DNS-SD as
+ * Local network discovery: the server announces itself over mDNS / DNS-SD as
  * `_slipstream._tcp` with a TXT record `url` (its public URL, or its LAN address), so the app's
  * sign-in screen finds it without typing an address. Uses `bonjour-service` (pure JavaScript
  * multicast DNS). Off with `SLIPSTREAM_MDNS=false`, e.g. when the host already runs a

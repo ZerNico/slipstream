@@ -146,7 +146,7 @@ const LibrarySkeleton = () => {
 };
 
 /**
- * TV recordings library (PLAN 6.6 "Recordings section in web, TV and phone"): what is recording
+ * TV recordings library: what is recording
  * now leads, then a shelf per place (the phone's and the web's grouping), newest first. OK opens the recording's page
  * (a long press plays it); a shelf that is one show ends in a card that opens the show's page.
  * Back from a page or the player brings focus back to what opened it. "Unwatched" hides what

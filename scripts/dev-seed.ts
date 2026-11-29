@@ -32,7 +32,7 @@ export interface SeedSummary {
 /** The channel of the fake source the example rule records. */
 export const F1_CHANNEL = "Sportkanal F1 HD";
 
-/** The F1 example rule from PLAN 6.6, as the API takes it. */
+/** The F1 example rule, as the API takes it. */
 export const f1Rule = (channelId: ChannelId, collectionId: CollectionId): RuleInput => ({
   name: "F1 live sessions",
   enabled: true,

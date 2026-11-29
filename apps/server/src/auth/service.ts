@@ -1,5 +1,5 @@
 /**
- * Accounts, sessions and devices (PLAN 6.9): first-run setup, password sign-in with rate
+ * Accounts, sessions and devices: first-run setup, password sign-in with rate
  * limiting, device-code sign-in for TVs, revocable device tokens.
  *
  * Bearer secrets are random 256-bit values handed out once; the database keeps only their

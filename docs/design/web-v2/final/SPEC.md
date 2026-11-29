@@ -345,7 +345,7 @@ Interaction (player only):
 - Compact timelines (sheet, choice dialog) put their caption ("Started 42 min ago · 48 min left") on
   its own row 8 px below the bottom labels.
 - Keys: ←/→ ±10 s, Shift+←/→ and PgUp/PgDn ±60 s, Home = from start of the programme, End = live.
-- Trickplay thumbnails above the tooltip are PLAN "later"; reserve no space for them now.
+- Trickplay thumbnails above the tooltip come later; reserve no space for them now.
 
 ---
 
@@ -566,7 +566,7 @@ build uses real images. Kids generated art keeps its second accent at ≈ 50 % s
 Implementation: `<Artwork src={guideUrl ?? frameUrl}>` renders the generated art as the
 background and fades the image in on `load`; same box either way.
 
-### 7.5 Groups and collections (PLAN 6.6, recording-model.md)
+### 7.5 Groups and collections (recording-model.md)
 - **Automatic groups** are the normal case and need no setup: guide series data → `Show › Season
   › Episode`; sub-title without numbers → `Show › Year › Sub-title`; category film → `Films ›
   Title (Year)`; anything else → `Title › Date`.

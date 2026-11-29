@@ -1,5 +1,5 @@
 /**
- * Retention (PLAN 6.6, recording model §5.4): which finished recordings to delete under each
+ * Retention (recording model §5.4): which finished recordings to delete under each
  * rule's or collection's policy, which hidden recordings to purge, and which segment files
  * nothing needs any more. Protected recordings are never deleted, nor a chain still looking for
  * its repeat; a segment is deleted only when no remaining recording's range and no live

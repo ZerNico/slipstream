@@ -33,7 +33,7 @@ type AddressProblem =
   | { readonly kind: "unreachable"; readonly host: string };
 
 /**
- * Picks the server (PLAN 6.9), under the mark: the Slipstream servers mDNS finds on the
+ * Picks the server, under the mark: the Slipstream servers mDNS finds on the
  * LAN as rows to pick (the first one focused), a quiet line while it looks or when it found
  * none, and an address typed by hand. Connect stays off until there is something to try; an
  * entry that is no address says so under the field, and one that does not answer names the

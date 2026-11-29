@@ -1,5 +1,5 @@
 /**
- * Bootstrap configuration from environment variables (PLAN section 8): where data lives, how the
+ * Bootstrap configuration from environment variables: where data lives, how the
  * server is reached, and which proxies to trust. Everything else is configured in the UI.
  */
 import { resolve } from "node:path";

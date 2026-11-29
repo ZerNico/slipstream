@@ -106,7 +106,7 @@ const transient = {
 };
 
 /**
- * The whole device-code sign-in (PLAN 6.9): asks for a code, reports it to the screen, polls
+ * The whole device-code sign-in: asks for a code, reports it to the screen, polls
  * at the server's interval until a phone approves, slows down when asked, and fetches a new
  * code by itself when one expires. Succeeds with the login result (user and device token).
  */

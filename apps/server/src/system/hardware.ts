@@ -1,5 +1,5 @@
 /**
- * Hardware acceleration detection (PLAN 6.11): which of ffmpeg's hardware encoders actually
+ * Hardware acceleration detection: which of ffmpeg's hardware encoders actually
  * work on this machine. `ffmpeg -encoders` only says what was compiled in, so every listed
  * encoder runs a one-second test encode per rate-control mode; only what succeeds counts.
  * Detection runs once in the background on startup; `SystemInfo.hardware` is absent until done.

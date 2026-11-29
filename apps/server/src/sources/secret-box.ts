@@ -1,5 +1,5 @@
 /**
- * Source secrets at rest (PLAN 6.1): source configs and secret headers are sealed with
+ * Source secrets at rest: source configs and secret headers are sealed with
  * AES-256-GCM before they reach SQLite, so a copied database or backup does not hand out IPTV
  * credentials. The key is the server's `SecretKey` (`secret.key` in the config directory); keep it
  * with the database when restoring a backup.

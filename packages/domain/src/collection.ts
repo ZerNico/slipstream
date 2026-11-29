@@ -275,7 +275,7 @@ export interface CollectionPlacement {
 }
 
 /**
- * Picks the one collection a recording belongs to (PLAN 6.6): pinned by hand, then the
+ * Picks the one collection a recording belongs to: pinned by hand, then the
  * collection the recording's rule points to, then the most specific matcher, then the user's
  * ranking. Returns `undefined` when nothing applies.
  */

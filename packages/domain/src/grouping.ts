@@ -32,7 +32,7 @@ export const PathSegment = Schema.TaggedUnion({
 }).annotate({ identifier: "PathSegment" });
 export type PathSegment = typeof PathSegment.Type;
 
-/** Which structure the path came from, best first (PLAN 6.6 Grouping). */
+/** Which structure the path came from, best first. */
 export const GroupSource = Schema.Literals(["collection", "series", "subtitle", "film", "title"]);
 export type GroupSource = typeof GroupSource.Type;
 

@@ -27,7 +27,7 @@ export interface BrowserMedia {
 }
 
 /**
- * What this browser can decode, for the playback session (PLAN 6.11): the server picks direct
+ * What this browser can decode, for the playback session: the server picks direct
  * play, remux or conversion from it. hls.js plays through Media Source Extensions, so MSE's
  * answer is the one that counts. Browsers never deinterlace or pass audio through.
  */

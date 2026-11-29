@@ -630,7 +630,7 @@ interface PolicyGroup extends RetentionGroup {
 }
 
 /**
- * The retention policy of each recording (PLAN 6.6): the collection's when the collection it is
+ * The retention policy of each recording: the collection's when the collection it is
  * placed in sets one, otherwise its rule's; recordings with neither are kept. `KeepNewestEvents`
  * groups by the collection layout's event part.
  */

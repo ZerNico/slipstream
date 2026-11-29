@@ -1,5 +1,5 @@
 /**
- * Collections (PLAN 6.6 Grouping): household-wide groups with a matcher and a layout. Everyone
+ * Collections: household-wide groups with a matcher and a layout. Everyone
  * reads them (a collection-limited profile only its own); admins edit, rank and preview them
  * against the existing library (previews and suggestions show the whole household's library, so
  * they are admin-only too). The preview uses the real placement precedence

@@ -18,7 +18,7 @@ describe("openapi.json", () => {
     assert.deepStrictEqual(committed, JSON.parse(JSON.stringify(spec)));
   });
 
-  it("has every group from PLAN 7", () => {
+  it("has every API group", () => {
     const tags = new Set(
       Object.values(spec.paths).flatMap((item) =>
         Object.values(item).flatMap((operation: unknown) =>

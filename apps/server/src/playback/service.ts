@@ -1,5 +1,5 @@
 /**
- * Playback (PLAN 6.7, 6.11, section 7): sessions that hand out signed playlist URLs and hold a
+ * Playback: sessions that hand out signed playlist URLs and hold a
  * live viewer's place on a capture, plus resume positions and continue watching per user.
  *
  * Each session runs the transcode decision (`decideTranscode`) over what ffprobe sees in the

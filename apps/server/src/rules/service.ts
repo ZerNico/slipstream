@@ -1,5 +1,5 @@
 /**
- * Rules (PLAN 6.6), shown as series recordings (recording model §1): standing orders to record
+ * Rules, shown as series recordings (recording model §1): standing orders to record
  * whatever matches. Users manage their own rules, admins see everyone's. A preview runs a draft
  * rule over the upcoming guide with the planner the recorder uses, with the same context (episode
  * history, access, stream limits), says where each match would land ("Automatic (Formel 1)"),

@@ -1,5 +1,5 @@
 /**
- * Sources (PLAN 6.1): CRUD with write-only secrets, and the refresh that fetches a playlist and
+ * Sources: CRUD with write-only secrets, and the refresh that fetches a playlist and
  * guide with `@slipstream/sources` and stores streams, guide channels and the cleaned guide.
  * A background loop refreshes every enabled source when its interval is up.
  */

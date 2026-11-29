@@ -1,5 +1,5 @@
 /**
- * Startup migrations (PLAN section 11): forward-only, applied automatically, and preceded by a
+ * Startup migrations: forward-only, applied automatically, and preceded by a
  * `VACUUM INTO` backup of the existing database whenever at least one migration is pending.
  */
 import { chmodSync, mkdirSync } from "node:fs";

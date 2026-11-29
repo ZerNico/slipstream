@@ -1,5 +1,5 @@
 /**
- * The system page (PLAN 6.8): version, household time zone, the ffmpeg self-check, hardware
+ * The system page: version, household time zone, the ffmpeg self-check, hardware
  * encoders, storage and source health.
  */
 import { mkdirSync, readFileSync } from "node:fs";

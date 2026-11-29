@@ -1,5 +1,5 @@
 /**
- * HLS playlists generated per request from the segment index (PLAN section 4), using the pure
+ * HLS playlists generated per request from the segment index, using the pure
  * playlist functions of `@slipstream/recorder`:
  *
  * - live: a sliding window over the channel's segments across captures (pause and rewind), as

@@ -1,5 +1,5 @@
 /**
- * Playback conversion (PLAN 6.11): converts stored segments for a variant on request (`args.ts`
+ * Playback conversion: converts stored segments for a variant on request (`args.ts`
  * says how, per segment), shares the work between viewers, caches it briefly and bounds how
  * much converting runs at once.
  *

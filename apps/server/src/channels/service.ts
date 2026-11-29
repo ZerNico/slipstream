@@ -1,5 +1,5 @@
 /**
- * Channels (PLAN 6.2): the curated list people see. Everyone reads it (a restricted profile or
+ * Channels: the curated list people see. Everyone reads it (a restricted profile or
  * guest only its own channels); admins edit names, numbers, logos, guide mapping, visibility and
  * the fallback order of streams, and remove, merge and split channels.
  *

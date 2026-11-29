@@ -1,5 +1,5 @@
 /**
- * The capture engine as a server service (PLAN section 4): `@slipstream/recorder`'s capture
+ * The capture engine as a server service: `@slipstream/recorder`'s capture
  * manager, scheduler, retention sweeper and disk guard, running over the SQLite adapters in
  * `repos.ts` for the server's lifetime. Its events, already in the domain's capture states, are
  * bridged into the database (`captures`, `capture_logs`, source health) and the server's event

@@ -29,7 +29,7 @@ const problemText = (error: unknown): string => {
 };
 
 /**
- * Username and password sign-in (PLAN 6.9): on a phone the way in, on TV the fallback for when
+ * Username and password sign-in: on a phone the way in, on TV the fallback for when
  * no phone is at hand. Under the mark like the connect screen; Sign in stays off until
  * both fields hold something, and a refusal is said under them.
  */

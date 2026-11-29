@@ -1630,7 +1630,7 @@ const COLLS = [
   { id: "formel-1", name: "Formel 1", kind: "sport", ch: "skyf1", why: "the title starts with “Live F1:” or “F1:” on Sky Sport F1", layout: ["Formel 1", "{year}", "{event}", "{programme}"], keep: "Keeps the newest 3 events", match: { ch: ["skyf1"], starts: ["Live F1:", "F1:"], cats: [], labels: ["Formel 1"] } },
   { id: "kids", name: "Kids", kind: "kids", ch: "kika", why: "the channel is KiKA, or it has the label “Kids”", layout: ["Kids", "{show}"], keep: "Keeps the newest 10 per show", match: { ch: ["kika"], starts: [], cats: ["Kinder"], labels: ["Kids"] } },
 ];
-// Automatic groups (PLAN 6.6): guide series data → Show › Season › Episode; else title + date; films → Films › Title (Year)
+// Automatic groups: guide series data → Show › Season › Episode; else title + date; films → Films › Title (Year)
 const GROUPS = [
   { id: "tatort", name: "Tatort", kind: "crime", ch: "erste", src: "series", why: "the guide's series data (Tatort)", layout: "Show › Episode" },
   { id: "terra-x", name: "Terra X", kind: "doc", ch: "zdf", src: "series", why: "the guide's series data (Terra X)", layout: "Show › Season › Episode" },

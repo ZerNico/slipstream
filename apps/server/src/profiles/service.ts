@@ -1,5 +1,5 @@
 /**
- * Household profiles (SPEC 7.8, PLAN 6.9): the avatar menu's switcher, Settings › Users &
+ * Household profiles (SPEC 7.8): the avatar menu's switcher, Settings › Users &
  * devices and the TV's profile picker, and the one place accounts are added, changed and
  * removed. A profile is a `users` row; profiles added here are of kind `household`, and without
  * a `login` they have no password and are reached by switching on a household device or browser.

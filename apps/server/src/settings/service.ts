@@ -1,5 +1,5 @@
 /**
- * Household settings (SPEC 7.7, 7.4, PLAN 6.11): the default extra time with its channel and
+ * Household settings (SPEC 7.7, 7.4): the default extra time with its channel and
  * category overrides, the artwork order, and the server's playback settings. Everyone reads
  * them; admins save. Values live as JSON in the `settings` table and fall back to the shipped
  * defaults until someone saves.

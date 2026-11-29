@@ -56,7 +56,7 @@ export const MediaCapabilities = Schema.Struct({
 }).annotate({ identifier: "MediaCapabilities" });
 export type MediaCapabilities = typeof MediaCapabilities.Type;
 
-/** Cheapest option that works, in increasing cost (PLAN 6.11). */
+/** Cheapest option that works, in increasing cost. */
 export const TranscodeDecision = Schema.Literals(["direct", "remux", "audio", "video"]);
 export type TranscodeDecision = typeof TranscodeDecision.Type;
 

@@ -43,7 +43,7 @@ export const ArtworkSettingsUpdate = Schema.Struct({
 export type ArtworkSettingsUpdate = typeof ArtworkSettingsUpdate.Type;
 
 /**
- * Server-wide playback and conversion settings (PLAN 6.11, Settings › Default quality). Per-device
+ * Server-wide playback and conversion settings (Settings › Default quality). Per-device
  * overrides of the quality and the player's fill, fit and volume stay on the device; a device on
  * "Household default" plays at `quality` for its situation.
  */

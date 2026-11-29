@@ -7,7 +7,7 @@ export interface StreamDemand {
   readonly id: string;
   readonly channelId: ChannelId;
   readonly range: TimeRange;
-  /** Recordings win over live viewing when a source runs out of streams (PLAN 6.3). */
+  /** Recordings win over live viewing when a source runs out of streams. */
   readonly kind: "recording" | "live";
 }
 

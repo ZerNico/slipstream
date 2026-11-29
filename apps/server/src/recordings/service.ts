@@ -1,5 +1,5 @@
 /**
- * Recordings (PLAN 6.6): one-off recordings of a programme or a time range, the library with
+ * Recordings: one-off recordings of a programme or a time range, the library with
  * group paths and placement explanations, red-flag changes, and stream-limit conflicts.
  *
  * The library is household-wide (`mine` filters it); changing or deleting a recording is for

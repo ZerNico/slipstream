@@ -1,5 +1,5 @@
 /**
- * Frame grabs for artwork (SPEC 7.4, PLAN 6.6): one JPEG per recording, taken from its segments
+ * Frame grabs for artwork (SPEC 7.4): one JPEG per recording, taken from its segments
  * at `frameMoment` (10 minutes into the programme, the middle of short ones), never from the
  * extra time. Black frames are skipped: ffmpeg samples the window twice a second and keeps the
  * first picture whose average brightness clears a floor. A window with nothing but black counts

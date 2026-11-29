@@ -143,7 +143,7 @@ const useHousehold = (): readonly Profile[] => {
  * the one used last first and focused. When an admin has signed in here, the rest of the
  * household follows, quieter, and "Add profile" closes the row; both start another device-code
  * sign-in, which the admin's phone approves as the chosen profile. A profile with a PIN asks
- * for it first (PLAN §287), and only a PIN the server accepted switches to it.
+ * for it first, and only a PIN the server accepted switches to it.
  */
 export const ProfilePicker = () => {
   const { colors, em, fonts } = useTheme();

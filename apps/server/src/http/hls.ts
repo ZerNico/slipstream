@@ -1,5 +1,5 @@
 /**
- * The HLS routes (PLAN section 7). They sit outside the JSON API because players cannot send
+ * The HLS routes. They sit outside the JSON API because players cannot send
  * auth headers: every request carries a `token` query parameter signed for its playlist or
  * capture, and segment files are served with byte-range support. A token only opens its window
  * of time, and lives only as long as the sign-in that asked for it: every playlist request

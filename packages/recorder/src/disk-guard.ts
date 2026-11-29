@@ -1,5 +1,5 @@
 /**
- * The disk-space guard (PLAN 6.3): keeps free space above a floor. The rewind buffers kept after
+ * The disk-space guard: keeps free space above a floor. The rewind buffers kept after
  * captures stopped go first, then live DVR windows shrink, then retention runs; running
  * recordings are never cut. While space stays low it warns once,
  * and again after it recovered and dropped again.

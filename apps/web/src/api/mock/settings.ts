@@ -5,7 +5,7 @@ import { extraTimeDefaultsProblems } from "@slipstream/domain";
 import { type MockContext, requireAdmin } from "./context.ts";
 
 /**
- * The mock's `settings` group (SPEC 7.7, PLAN 6.11): the household's recording defaults, live TV
+ * The mock's `settings` group (SPEC 7.7): the household's recording defaults, live TV
  * after its viewers leave, and the playback and conversion settings. Everyone reads them; only admins save them.
  */
 export const settingsGroup = (ctx: MockContext) => {

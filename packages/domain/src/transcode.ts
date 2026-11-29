@@ -12,7 +12,7 @@ import {
 } from "./media.ts";
 
 /*
- * The per-session transcoding decision (PLAN 6.11): the cheapest delivery that works on the
+ * The per-session transcoding decision: the cheapest delivery that works on the
  * device, the network and the quality someone picked. Pure; the server runs ffmpeg from the plan.
  */
 

@@ -1,7 +1,6 @@
 /**
  * The capture manager: at most one upstream capture per channel, shared by every consumer
- * (recordings and live viewers) and running while at least one of them holds a lease (PLAN 4,
- * 6.3).
+ * (recordings and live viewers) and running while at least one of them holds a lease.
  *
  * Each channel capture is a session. Its supervisor picks the channel's best stream that a
  * source has room for, runs a capture on it and falls back to the next stream by priority when

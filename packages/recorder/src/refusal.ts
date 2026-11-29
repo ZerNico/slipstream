@@ -1,7 +1,7 @@
 /**
  * Tells an upstream refusal (the provider's connection limit) from an ordinary failure, using
  * what ffmpeg printed for a run that produced no segment. Providers at their limit answer
- * 403, 429 or 509, or accept the request and close it before the first byte (PLAN 6.1).
+ * 403, 429 or 509, or accept the request and close it before the first byte.
  */
 import { type CaptureRun } from "./capture/model.ts";
 

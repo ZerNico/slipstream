@@ -1,5 +1,5 @@
 /**
- * The live playlist of a channel across its captures (PLAN section 4): the segments of the DVR
+ * The live playlist of a channel across its captures: the segments of the DVR
  * window, from whichever captures wrote them, with `#EXT-X-DISCONTINUITY` where a capture or run
  * changes. Players match segments between reloads by media sequence number, so a segment keeps
  * its number for as long as it is listed and the numbers only grow, also when the channel's

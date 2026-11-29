@@ -1,5 +1,5 @@
 /**
- * The SQLite schema (PLAN section 5). Times are epoch milliseconds in INTEGER columns; structured
+ * The SQLite schema. Times are epoch milliseconds in INTEGER columns; structured
  * values that are always read whole (matchers, layouts, padding) are JSON text typed with the
  * domain types. Values that are not plain JSON (instants inside recording problems) go through
  * their schema's JSON codec both ways (`schemaJson`). Column names are snake_case in SQL and

@@ -7,7 +7,7 @@ const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
 const PositiveInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
 
-/** How long recordings of a rule or collection are kept (PLAN 6.6). */
+/** How long recordings of a rule or collection are kept. */
 export const Retention = Schema.TaggedUnion({
   KeepAll: {},
   KeepNewest: { count: PositiveInt },

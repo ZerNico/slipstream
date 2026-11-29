@@ -13,7 +13,7 @@ import { leadingLive, normaliseText, type TitleCondition } from "./title.ts";
 import { durationMillis, epochMs, localParts, MINUTE, Weekday } from "./time.ts";
 
 /*
- * Helpers that grow collections from what is already recorded (PLAN 6.6): suggestions when
+ * Helpers that grow collections from what is already recorded: suggestions when
  * several recordings share a channel and a title start, and "also move similar ones" when a
  * recording is moved by hand.
  */

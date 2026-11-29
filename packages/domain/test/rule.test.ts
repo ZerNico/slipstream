@@ -23,7 +23,7 @@ import {
   wdr,
 } from "./episode-fixtures.ts";
 
-/** The first rule from PLAN 6.6. */
+/** The F1 example rule. */
 const f1 = rule(
   "f1",
   {

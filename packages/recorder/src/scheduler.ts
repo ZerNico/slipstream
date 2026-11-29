@@ -1,5 +1,5 @@
 /**
- * The scheduler turns rules, the guide and one-off requests into running recordings (PLAN 6.6).
+ * The scheduler turns rules, the guide and one-off requests into running recordings.
  *
  * It keeps the plan current (rules over the guide via `planRecordings`, re-planned when the guide
  * or the rules change and periodically as the horizon moves), takes a capture lease at programme

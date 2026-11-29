@@ -1,5 +1,5 @@
 /**
- * Captures (PLAN 6.3, 6.8): upstream connections as the recorder recorded them in the database,
+ * Captures: upstream connections as the recorder recorded them in the database,
  * their logs, and the admin "stop" that goes to the recorder.
  */
 import { and, asc, desc, eq, gt, notInArray } from "drizzle-orm";
