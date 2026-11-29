@@ -52,7 +52,7 @@ import {
   type PlayerSubject,
 } from "./player-model.ts";
 import { clampVolume, savePrefs, usePlayerPrefs } from "./player-prefs.ts";
-import { detailRows, qualityShort } from "./player-text.ts";
+import { detailRows, qualityLabel } from "./player-text.ts";
 import { readoutFor } from "./readout.ts";
 import { type StartAt, useHlsPlayback } from "./use-hls-playback.ts";
 import { usePinchFit } from "./use-pinch-fit.ts";
@@ -72,6 +72,7 @@ import {
   type QualityChoice,
   qualityRequest,
   recordingProgress,
+  rungPlaying,
   stepSpeed,
 } from "@slipstream/domain";
 
@@ -147,6 +148,7 @@ export function Player(props: PlayerProps) {
     rate: speed,
     status,
     videoSize,
+    levelBitrate,
     audioTracks,
     audioTrack,
     subtitleTracks,
@@ -214,6 +216,9 @@ export function Player(props: PlayerProps) {
   });
 
   const audio = audioTracks.find((track) => track.id === audioTrack) ?? audioTracks[0];
+  // The rung of the session's ladder the player adapted to; its first until it says.
+  const rungs = session.session?.rungs;
+  const rung = rungPlaying(rungs, levelBitrate) ?? rungs?.[0];
   const changeSpeed = (next: number) => {
     setRate(next);
     osd.show(m.player_speed_value({ speed: next }));
@@ -326,7 +331,7 @@ export function Player(props: PlayerProps) {
     fit: prefs.fit,
     fullscreen,
     quality: prefs.quality,
-    qualityLabel: qualityShort(prefs.quality),
+    qualityLabel: qualityLabel(prefs.quality, rung),
     audio,
     audioLabel: audio?.name || m.player_audio_default(),
     tracks: audioTracks,
@@ -360,7 +365,7 @@ export function Player(props: PlayerProps) {
     onStats: (stats) => savePrefs({ stats }),
   };
   const details = detailRows({
-    session: session.session,
+    plan: rung?.plan,
     audio,
     videoSize,
     speed,
@@ -464,7 +469,7 @@ export function Player(props: PlayerProps) {
           {prefs.stats && status === "ready" ? (
             <StatsOverlay
               read={readStats}
-              session={session.session}
+              plan={rung?.plan}
               videoSize={videoSize}
               className={cn(
                 "absolute z-4",

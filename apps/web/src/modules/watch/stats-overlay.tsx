@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { PlaybackSession } from "@slipstream/api";
-import { deliveryOf } from "@slipstream/domain";
+import { deliveryOf, type TranscodePlan } from "@slipstream/domain";
 import { deliveryText, m } from "@slipstream/i18n";
 import { cn } from "~/ui/utils.ts";
 import type { PlaybackStats } from "./use-hls-playback.ts";
@@ -12,12 +11,13 @@ import type { PlaybackStats } from "./use-hls-playback.ts";
  */
 export function StatsOverlay({
   read,
-  session,
+  plan,
   videoSize,
   className,
 }: {
   read: () => PlaybackStats;
-  session: PlaybackSession | undefined;
+  /** The plan of the rung playing. */
+  plan: TranscodePlan | undefined;
   videoSize: { readonly width: number; readonly height: number } | undefined;
   className?: string;
 }) {
@@ -37,7 +37,7 @@ export function StatsOverlay({
   const rows: [string, string][] = [];
   if (videoSize) rows.push([m.player_details_video(), m.player_details_size(videoSize)]);
   if (stats.codecs) rows.push([m.player_stats_codecs(), stats.codecs]);
-  rows.push([m.player_stats_delivery(), deliveryText(deliveryOf(session?.plan))]);
+  rows.push([m.player_stats_delivery(), deliveryText(deliveryOf(plan))]);
   if (stats.streamKbps) {
     rows.push([m.player_stats_stream(), m.player_stats_kbps({ kbps: stats.streamKbps })]);
   }

@@ -96,10 +96,17 @@ const trackOf = (track: {
  * actions the controls need. The speed is a plain playback rate; at live it drops back to 1×
  * and `onReachedLive` says so.
  *
- * A `src` for another playlist (another quality, stereo while catching up) loads it and
- * continues at the same moment, paused if it was paused. The same playlist with another token
- * (an update's answer) keeps playing as it is: the token it started with lasts as long as the
- * sign-in.
+ * `src` is a session's multivariant playlist: hls.js adapts between its rungs by itself (ABR,
+ * on by default), starting on the first one listed, the server's default for the connection,
+ * rather than guessing from its 500 kbit/s default estimate. `levelBitrate` is the declared
+ * bandwidth of the rung playing, which names it among the session's rungs (`rungPlaying`).
+ * Live edge, seeking and position restore work per media playlist as before: every rung lists
+ * the same segments.
+ *
+ * A `src` for another playlist (another ladder: a pinned quality, stereo while catching up)
+ * loads it and continues at the same moment, paused if it was paused. The same playlist with
+ * another token (an update's answer) keeps playing as it is: the token it started with lasts as
+ * long as the sign-in.
  */
 export function useHlsPlayback(
   src: string | undefined,
@@ -123,6 +130,7 @@ export function useHlsPlayback(
   const [audioTrack, setAudioTrackState] = useState<number | undefined>(undefined);
   const [subtitleTracks, setSubtitleTracks] = useState<readonly MediaTrack[]>([]);
   const [subtitleTrack, setSubtitleTrackState] = useState(-1);
+  const [levelBitrate, setLevelBitrate] = useState<number | undefined>(undefined);
   const [attempt, setAttempt] = useState(0);
   // Read when a load starts, so seeking later never reloads the stream.
   const startRef = useRef(start);
@@ -247,7 +255,15 @@ export function useHlsPlayback(
           if (clock?.clock !== undefined) clock = { ...clock, clock: next };
         }
       });
-      live.on(Events.MANIFEST_PARSED, autoplay);
+      live.on(Events.MANIFEST_PARSED, (_event, data) => {
+        // Start on the first rung listed (the default for this connection); ABR adapts from
+        // there. Set before loading starts, which reads it right after this event.
+        live.startLevel = data.firstLevel;
+        autoplay();
+      });
+      live.on(Events.LEVEL_SWITCHED, (_event, data) => {
+        setLevelBitrate(live.levels[data.level]?.maxBitrate);
+      });
       live.on(Events.AUDIO_TRACKS_UPDATED, (_event, data) => {
         setAudioTracks(data.audioTracks.map(trackOf));
         setAudioTrackState(live.audioTrack);
@@ -292,6 +308,7 @@ export function useHlsPlayback(
       hlsRef.current = null;
       video.removeAttribute("src");
       video.load();
+      setLevelBitrate(undefined);
       setSnapshot(null);
       setStatus("loading");
     };
@@ -320,6 +337,8 @@ export function useHlsPlayback(
     status,
     /** The decoded picture's size, once the first frame is known. */
     videoSize,
+    /** The declared bandwidth (bit/s) of the rung playing; unknown in Safari's own player. */
+    levelBitrate,
     audioTracks,
     audioTrack,
     subtitleTracks,

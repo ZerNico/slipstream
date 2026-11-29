@@ -56,7 +56,12 @@ const playlistStart = async (page: Page, recordingId: string): Promise<number> =
     },
     quality: { _tag: "Auto" },
   });
-  const body = await (await page.request.get(session.playlistUrl)).text();
+  // The session's multivariant playlist, followed to its first rung as a player does.
+  const master = new URL(session.playlistUrl, page.url());
+  const first = (await (await page.request.get(master.href)).text())
+    .split("\n")
+    .find((line) => line !== "" && !line.startsWith("#"));
+  const body = await (await page.request.get(new URL(first ?? "", master).href)).text();
   const stamp = /#EXT-X-PROGRAM-DATE-TIME:(\S+)/u.exec(body)?.[1];
   expect(stamp, "the recording's playlist has a clock").toBeDefined();
   return Date.parse(stamp ?? "");

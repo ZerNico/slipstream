@@ -3,8 +3,8 @@ import { requireServer, seed } from "./support/session.ts";
 
 /*
  * Playback conversion in a real browser (`pnpm e2e`): Filmhaus HD sends AC-3 sound, which
- * Chromium cannot decode, so its session keeps the picture and converts the sound to AAC. The
- * segments carry H.264 and AAC, Chromium decodes audio, and the stats say so.
+ * Chromium cannot decode, so every rung of its ladder keeps the picture and converts the sound
+ * to AAC. The segments carry H.264 and AAC, Chromium decodes audio, and the stats say so.
  */
 
 /** MPEG-TS stream types (ISO 13818-1, ATSC A/52) the checks name. */
@@ -64,14 +64,21 @@ test.describe("converted sound", () => {
     await page.goto(`/watch/live/${filmhaus.id}`);
     const session = (await (await created).json()) as {
       playlistUrl: string;
-      plan?: { decision: string; reasons: string[]; audio: { _tag: string; codec?: string } };
+      rungs?: Array<{
+        plan: { decision: string; reasons: string[]; audio: { _tag: string; codec?: string } };
+      }>;
     };
-    expect(session.plan).toMatchObject({
+    expect(session.rungs?.[0]?.plan).toMatchObject({
       decision: "audio",
       reasons: ["audioCodecUnsupported"],
       audio: { _tag: "Encode", codec: "aac" },
     });
-    expect(session.playlistUrl).toContain(`/hls/live/${filmhaus.id}/copy_aac-0-2-192.m3u8`);
+    // The session's URL is its multivariant playlist; the first rung copies the picture.
+    const master = new URL(session.playlistUrl, page.url());
+    const first = (await (await page.request.get(master.href)).text())
+      .split("\n")
+      .find((line) => line !== "" && !line.startsWith("#"));
+    expect(first).toMatch(/^copy_aac-0-2-192\.m3u8\?/u);
 
     await expect(
       page.locator("[data-player] [data-readout]:not([data-loading])").first(),
@@ -79,7 +86,7 @@ test.describe("converted sound", () => {
     const stats = page.locator("[data-stats]");
     await expect(stats).toContainText("Sound converted");
     // The session's segments carry the picture as H.264 and the sound as AAC.
-    const playlistUrl = new URL(session.playlistUrl, page.url());
+    const playlistUrl = new URL(first ?? "", master);
     const playlist = await (await page.request.get(playlistUrl.href)).text();
     const links = playlist.split("\n").filter((line) => line.includes("seg/"));
     expect(links.length).toBeGreaterThan(0);

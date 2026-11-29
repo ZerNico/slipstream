@@ -1,4 +1,3 @@
-import type { PlaybackSession } from "@slipstream/api";
 import {
   audioLanguageLabel,
   decisionText,
@@ -11,8 +10,10 @@ import type { PlayerMenuOption } from "./player-menu.tsx";
 import {
   audioLanguagePreferences,
   deliveryOf,
+  type PlaybackRung,
   qualityCapHeight,
   type QualityChoice,
+  type TranscodePlan,
 } from "@slipstream/domain";
 import { surroundAsStereo } from "./speed.ts";
 import type { MediaTrack } from "./use-hls-playback.ts";
@@ -59,6 +60,15 @@ export const qualityShort = (choice: QualityChoice): string =>
       : m.player_quality_cap({ kbps: Number(choice) });
 
 /**
+ * The quality pill and chip: the choice, and while it is the automatic one the picture the
+ * player adapted to ("Default · 720p").
+ */
+export const qualityLabel = (choice: QualityChoice, rung: PlaybackRung | undefined): string =>
+  choice === "auto" && rung?.height !== undefined
+    ? m.player_quality_playing({ quality: qualityShort(choice), height: rung.height })
+    : qualityShort(choice);
+
+/**
  * A quality menu row with its second line: "Household default" says it follows the household's
  * default for this connection, a cap how tall the picture gets.
  */
@@ -83,13 +93,13 @@ export const qualityOption = (choice: QualityChoice): PlayerMenuOption => {
  * changed on its way to you, one line that says how and why.
  */
 export const detailRows = (input: {
-  readonly session: PlaybackSession | undefined;
+  /** The plan of the rung playing (`rungPlaying`). */
+  readonly plan: TranscodePlan | undefined;
   readonly audio: MediaTrack | undefined;
   readonly videoSize: { readonly width: number; readonly height: number } | undefined;
   readonly speed: number;
 }): DetailRow[] => {
-  const { session } = input;
-  const { decision, reasons } = deliveryOf(session?.plan);
+  const { decision, reasons } = deliveryOf(input.plan);
   const rows: DetailRow[] = [];
   if (input.videoSize) {
     rows.push({ label: m.player_details_video(), value: m.player_details_size(input.videoSize) });

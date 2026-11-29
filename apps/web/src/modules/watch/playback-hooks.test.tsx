@@ -21,6 +21,8 @@ const fake = vi.hoisted(() => ({ supported: false, instances: [] as FakeHls[] })
 
 interface FakeHls {
   readonly loaded: string[];
+  levels: unknown[];
+  startLevel: number | undefined;
   destroyed: boolean;
   emit: (event: string, data: unknown) => void;
 }
@@ -30,6 +32,7 @@ vi.mock("hls.js", () => {
     static isSupported = () => fake.supported;
     readonly loaded: string[] = [];
     levels: unknown[] = [];
+    startLevel: number | undefined = undefined;
     latestLevelDetails: { live: boolean } | undefined = undefined;
     liveSyncPosition = null;
     destroyed = false;
@@ -55,6 +58,7 @@ vi.mock("hls.js", () => {
   const names = [
     "LEVEL_LOADED",
     "MANIFEST_PARSED",
+    "LEVEL_SWITCHED",
     "AUDIO_TRACKS_UPDATED",
     "AUDIO_TRACK_SWITCHED",
     "SUBTITLE_TRACKS_UPDATED",
@@ -277,11 +281,12 @@ describe("audio language", () => {
 
 /** A live player on `src`. */
 function Harness({ src }: { src: string }) {
-  const { videoRef, status } = useHlsPlayback(src, { kind: "live" });
+  const { videoRef, status, levelBitrate } = useHlsPlayback(src, { kind: "live" });
   return (
     <div>
       <video ref={videoRef} />
       <span data-testid="playback">{status}</span>
+      <span data-testid="level">{levelBitrate ?? ""}</span>
     </div>
   );
 }
@@ -349,6 +354,21 @@ describe("hls.js playback", () => {
     expect(play).toHaveBeenCalledTimes(2);
     await view.unmount();
     play.mockRestore();
+  });
+
+  it("starts on the first rung listed and says which rung plays as it adapts", async () => {
+    const view = await mount(<Harness src={first} />, noApi);
+    const hls = onlyHls();
+    // hls.js sorts rungs by bandwidth; the first listed (the server's default) is the best.
+    hls.levels = [{ maxBitrate: 2_200_000 }, { maxBitrate: 4_400_000 }, { maxBitrate: 8_900_000 }];
+    await act(async () => hls.emit("MANIFEST_PARSED", { firstLevel: 2 }));
+    expect(hls.startLevel).toBe(2);
+    await act(async () => hls.emit("LEVEL_SWITCHED", { level: 2 }));
+    expect(view.text("level")).toBe("8900000");
+    // The bandwidth drops: hls.js steps down by itself, and the player follows.
+    await act(async () => hls.emit("LEVEL_SWITCHED", { level: 0 }));
+    expect(view.text("level")).toBe("2200000");
+    await view.unmount();
   });
 
   it("fails on a refused playlist or segment", async () => {

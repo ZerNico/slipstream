@@ -64,6 +64,9 @@ export const watch = defineArea({
     player_quality_default_short: "Default",
     player_quality_cap: (p: { kbps: number }, f: F) => f.bitrate(p.kbps * 1000),
     player_quality_cap_detail: (p: { height: number }, f: F) => `Up to ${f.number(p.height)}p`,
+    /** The quality pill while the player adapts: the choice and the picture it plays now. */
+    player_quality_playing: (p: { quality: string; height: number }) =>
+      `${p.quality} · ${p.height}p`,
     player_audio_language: "Audio language",
     audio_language_app: "App language",
     audio_language_app_detail: "Follows the language of the app",
@@ -195,6 +198,7 @@ export const watch = defineArea({
     player_quality_default_short: "Standard",
     player_quality_cap: (p, f) => f.bitrate(p.kbps * 1000),
     player_quality_cap_detail: (p, f) => `Bis ${f.number(p.height)}p`,
+    player_quality_playing: (p) => `${p.quality} · ${p.height}p`,
     player_audio_language: "Audiosprache",
     audio_language_app: "Sprache der App",
     audio_language_app_detail: "Folgt der Sprache der App",
@@ -285,6 +289,7 @@ export const watch = defineArea({
     player_speed_normal: { speed: 1 },
     player_quality_cap: { kbps: 4000 },
     player_quality_cap_detail: { height: 720 },
+    player_quality_playing: { quality: "Default", height: 720 },
     player_panel_button: { tab: "This weekend" },
     player_details_size: { width: 1920, height: 1080 },
     player_recording_series: { end: sampleEnd, name: "Formel 1 live" },
@@ -327,6 +332,7 @@ export const watch = defineArea({
     "player_audio_mono",
     "player_audio_stereo",
     "player_quality_cap",
+    "player_quality_playing",
     "player_tab_details",
     "player_details_size",
   ],
