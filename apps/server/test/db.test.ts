@@ -357,7 +357,7 @@ describe("the baseline that replaced the migrations up to 0.1.11", () => {
     Effect.gen(function* () {
       const root = yield* tempDir;
       const partial = join(root, "partial");
-      for (const name of readdirSync(before0112).filter((name) => name < SQUASHED_LAST)) {
+      for (const name of readdirSync(before0112).filter((folder) => folder < SQUASHED_LAST)) {
         cpSync(join(before0112, name), join(partial, name), { recursive: true });
       }
       const old = yield* rawDb(join(root, "old.db"));
