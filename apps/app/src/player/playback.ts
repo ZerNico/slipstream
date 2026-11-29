@@ -240,13 +240,15 @@ export const networkKindFor = (connectionType: string | undefined): NetworkKind 
 
 /**
  * The playback session request for a target over `network`, with what the device can play
- * (`deviceCapabilities` probes it natively; assumed without the probe).
+ * (`deviceCapabilities` probes it natively; assumed without the probe) and the audio language
+ * it prefers ("" for the first track: none asked for).
  */
 export const sessionRequest = (
   target: PlayTarget,
   network: NetworkKind = "lan",
   quality: QualityRequest = { _tag: "Auto" },
   capabilities: MediaCapabilities = assumedCapabilities,
+  audioLanguage = "",
 ): PlaybackSessionRequest => ({
   source:
     target._tag === "Live"
@@ -264,6 +266,7 @@ export const sessionRequest = (
   capabilities,
   quality,
   network,
+  ...(audioLanguage === "" ? {} : { audioLanguage }),
   // Live from the start of the buffer or a resume point converts on its own (server limit).
   ...(target._tag === "Live" && target.from !== "live" ? { startsBehindLive: true } : {}),
 });

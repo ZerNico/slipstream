@@ -150,6 +150,7 @@ describe("Recording defaults", () => {
 });
 
 const quality = () => selectTrigger(document, "Quality");
+const audioLanguage = () => selectTrigger(document, "Audio language");
 
 describe("This device", () => {
   afterEach(() => {
@@ -168,6 +169,27 @@ describe("This device", () => {
     expect(readPrefs(localStorage).quality).toBe("original");
     expect(localStorage.getItem(prefKeys.quality)).toBe("original");
     expect(view.text()).not.toContain("At home Original");
+  });
+
+  it("stores the audio language, the app's language until one is picked", async () => {
+    const view = await mountWithMock(<DeviceSection />);
+    cleanup = view.cleanup;
+    await view.waitFor(() => expect(audioLanguage()).not.toBeNull());
+    expect(selectedText(audioLanguage())).toBe("App language");
+    expect(await optionLabels(audioLanguage())).toEqual([
+      "App language",
+      "Original (first track)",
+      "German",
+      "English",
+      "French",
+      "Italian",
+      "Spanish",
+      "Turkish",
+      "Polish",
+    ]);
+    await pickOption(audioLanguage(), "English");
+    expect(localStorage.getItem(prefKeys.audioLanguage)).toBe("en");
+    savePrefs({ audioLanguage: defaultPrefs.audioLanguage });
   });
 
   it("follows a change the player makes", async () => {

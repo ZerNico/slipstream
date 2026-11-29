@@ -24,10 +24,12 @@ import { LoadingScope, Sk } from "~/ui/skeleton.tsx";
 import { cn } from "~/ui/utils.ts";
 import { PlayerMenu } from "./player-menu.tsx";
 import type { PlayerMenuName } from "./player-keys.ts";
-import { audioOptions, qualityOption } from "./player-text.ts";
+import { audioLanguageOptions, audioOptions, qualityOption } from "./player-text.ts";
 import type { Readout } from "./readout.ts";
 import type { MediaTrack } from "./use-hls-playback.ts";
 import {
+  type AudioLanguagePreference,
+  audioLanguagePreferences,
   type FitMode,
   playbackSpeeds,
   type QualityChoice,
@@ -171,11 +173,29 @@ interface MenuState {
   readonly setMenu: (menu: PlayerMenuName | null) => void;
 }
 
-/** Audio tracks and subtitles. */
+/** The audio language choice of the audio menu, for a stream with more than one language. */
+export interface AudioLanguageMenu {
+  readonly value: AudioLanguagePreference;
+  readonly onChange: (preference: AudioLanguagePreference) => void;
+}
+
+/** The audio menu's audio language group: this device's preference, as in Settings. */
+const audioLanguageGroup = (menu: AudioLanguageMenu) => ({
+  label: m.player_audio_language(),
+  value: menu.value,
+  options: audioLanguageOptions(),
+  onChange: (value: string) => {
+    const picked = audioLanguagePreferences.find((choice) => choice === value);
+    if (picked !== undefined) menu.onChange(picked);
+  },
+});
+
+/** Audio tracks, the audio language when the stream has several, and subtitles. */
 function AudioMenu({
   state,
   tracks,
   audio,
+  language,
   subtitles,
   subtitle,
   onAudio,
@@ -185,6 +205,7 @@ function AudioMenu({
   state: MenuState;
   tracks: readonly MediaTrack[];
   audio: MediaTrack | undefined;
+  language: AudioLanguageMenu | undefined;
   subtitles: readonly MediaTrack[];
   subtitle: number;
   onAudio: (id: number) => void;
@@ -205,6 +226,7 @@ function AudioMenu({
           options: audioOptions(tracks),
           onChange: (value) => onAudio(Number(value)),
         },
+        ...(language === undefined ? [] : [audioLanguageGroup(language)]),
         {
           label: m.player_subtitles_heading(),
           value: String(subtitle),
@@ -360,6 +382,8 @@ export interface ControlsModel {
   readonly onVolume: (volume: number) => void;
   readonly onSpeed: (speed: number) => void;
   readonly onAudio: (id: number) => void;
+  /** The audio language choice; absent for a stream with one language. */
+  readonly audioLanguage: AudioLanguageMenu | undefined;
   readonly onSubtitle: (id: number) => void;
   readonly onQuality: (quality: QualityChoice) => void;
   readonly onFit: () => void;
@@ -419,6 +443,7 @@ export function ControlRow({ model, record }: { model: ControlsModel; record?: R
         state={model.menus}
         tracks={model.tracks}
         audio={model.audio}
+        language={model.audioLanguage}
         subtitles={model.subtitles}
         subtitle={model.subtitle}
         onAudio={model.onAudio}
@@ -513,6 +538,7 @@ export function PhoneControls({
           state={model.menus}
           tracks={model.tracks}
           audio={model.audio}
+          language={model.audioLanguage}
           subtitles={model.subtitles}
           subtitle={model.subtitle}
           onAudio={model.onAudio}

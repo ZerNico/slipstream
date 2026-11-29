@@ -55,6 +55,7 @@ describe("capabilitiesFrom", () => {
       audioPassthrough: [],
       hdr: false,
       canDeinterlace: true,
+      audioTrackSelection: true,
     });
   });
 
@@ -68,6 +69,11 @@ describe("capabilitiesFrom", () => {
 
   it("assumes the conservative set without the native probe", () => {
     expect(capabilitiesFrom(undefined)).toBe(assumedCapabilities);
+  });
+
+  it("says ExoPlayer picks the audio track itself, so the server sends every track", () => {
+    expect(assumedCapabilities.audioTrackSelection).toBe(true);
+    expect(capabilitiesFrom(shield).audioTrackSelection).toBe(true);
   });
 });
 

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { householdDefaultHint, qualityChoices } from "@slipstream/domain";
+import { audioLanguagePreferences, householdDefaultHint, qualityChoices } from "@slipstream/domain";
 import {
+  audioLanguageLabel,
   deviceQualityLabel,
   householdDefaultHintText,
   languageName,
@@ -40,8 +41,9 @@ function useHouseholdDefaultLine() {
 
 /**
  * Settings › This device (SPEC §8.7): what this browser remembers for itself, for whoever signs
- * in on it. The theme, the language and the video quality, the same choice the player's Options
- * menu makes, so a change in either place shows in the other.
+ * in on it. The theme, the language, the video quality (the same choice the player's Options
+ * menu makes) and the audio language (the player's audio menu offers it for a stream with
+ * several), so a change in either place shows in the other.
  */
 export function DeviceSection() {
   const theme = useThemePreference();
@@ -98,6 +100,22 @@ export function DeviceSection() {
                   label: deviceQualityLabel(quality),
                 }))}
                 onChange={(quality) => savePrefs({ quality })}
+              />
+            }
+          />
+          <ListRow
+            stackOnPhone
+            title={m.player_audio_language()}
+            end={
+              <Select
+                aria-label={m.player_audio_language()}
+                className="w-[13.5rem] max-w-full"
+                value={prefs.audioLanguage}
+                options={audioLanguagePreferences.map((audioLanguage) => ({
+                  value: audioLanguage,
+                  label: audioLanguageLabel(audioLanguage),
+                }))}
+                onChange={(audioLanguage) => savePrefs({ audioLanguage })}
               />
             }
           />

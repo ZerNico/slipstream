@@ -1,4 +1,5 @@
 import {
+  type AudioLanguagePreference,
   epochMs,
   extendedEnd,
   extendPadding,
@@ -104,6 +105,7 @@ import {
 import { statsRows } from "./stats.ts";
 import { StatsOverlay } from "./StatsOverlay.tsx";
 import { usePlaybackSession } from "./use-playback-session.ts";
+import { preferredAudioTrack, wantedAudioLanguage } from "./audio-language.ts";
 
 /** How long the stream may wait for data before the spinner shows, ms. */
 const SPINNER_DELAY_MS = 400;
@@ -168,7 +170,12 @@ const PlayerBody = ({ onRetry }: { readonly onRetry: () => void }) => {
     state: session,
     update: updateSession,
     changeQuality: requestQuality,
-  } = usePlaybackSession(target, qualityRequest(prefs.quality));
+    changeAudioLanguage: requestAudioLanguage,
+  } = usePlaybackSession(
+    target,
+    qualityRequest(prefs.quality),
+    wantedAudioLanguage(prefs.audioLanguage),
+  );
   const [optionsOpen, setOptionsOpen] = useState(false);
   // TV: after Options closes, focus goes back to its button rather than nowhere.
   const [optionsClosed, setOptionsClosed] = useState(false);
@@ -551,6 +558,14 @@ const PlayerBody = ({ onRetry }: { readonly onRetry: () => void }) => {
     requestQuality(qualityRequest(quality));
   };
 
+  // A new preference replaces a track picked with the audio button.
+  const changeAudioLanguage = (audioLanguage: AudioLanguagePreference) => {
+    if (audioLanguage === prefs.audioLanguage) return;
+    savePrefs({ audioLanguage });
+    setTrackIndex(undefined);
+    requestAudioLanguage(wantedAudioLanguage(audioLanguage));
+  };
+
   /** Marks what a recording write changes as stale, as the record sheet does. */
   const refreshRecordings = () =>
     Promise.all([
@@ -745,8 +760,11 @@ const PlayerBody = ({ onRetry }: { readonly onRetry: () => void }) => {
     ...(liveAt === undefined ? [] : [m.player_sub_live_at_time({ start: new Date(liveAt) })]),
   ];
   const deltaText = deltaParts.join(" · ");
+  // The track picked with the audio button, else the preferred language's.
+  const playedTrack =
+    trackIndex ?? preferredAudioTrack(tracks, wantedAudioLanguage(prefs.audioLanguage));
   const currentTrack =
-    tracks.find((track) => track.index === trackIndex) ??
+    tracks.find((track) => track.index === playedTrack) ??
     tracks.find((track) => track.selected) ??
     tracks[0];
 
@@ -776,9 +794,9 @@ const PlayerBody = ({ onRetry }: { readonly onRetry: () => void }) => {
         onVideoTracks={(event) => setVideoTracks(event.videoTracks)}
         progressUpdateInterval={1000}
         selectedAudioTrack={
-          trackIndex === undefined
+          playedTrack === undefined
             ? { type: SelectedTrackType.SYSTEM }
-            : { type: SelectedTrackType.INDEX, value: trackIndex }
+            : { type: SelectedTrackType.INDEX, value: playedTrack }
         }
         onProgress={onProgress}
         onBuffer={(event) => onBuffering(event.isBuffering)}
@@ -1012,6 +1030,8 @@ const PlayerBody = ({ onRetry }: { readonly onRetry: () => void }) => {
           prefs={prefs}
           speed={speed}
           onQuality={changeQuality}
+          audioLanguages={session._tag === "Ready" ? session.session.audioLanguages : undefined}
+          onAudioLanguage={changeAudioLanguage}
           onSpeed={changeSpeed}
           onFit={(fit) => savePrefs({ fit })}
           onStats={(on) => savePrefs({ stats: on })}

@@ -1,10 +1,12 @@
 import {
+  type AudioLanguagePreference,
+  audioLanguagePreferences,
   type FitMode,
   playbackSpeeds,
   type QualityChoice,
   qualityChoices,
 } from "@slipstream/domain";
-import { deviceQualityLabel, m } from "@slipstream/i18n";
+import { audioLanguageLabel, deviceQualityLabel, m } from "@slipstream/i18n";
 import { Text, View } from "react-native";
 import { useTheme } from "../theme/theme.ts";
 import { OptionRow } from "../ui/OptionRow.tsx";
@@ -40,13 +42,16 @@ const Heading = ({ children }: { readonly children: string }) => {
 
 /**
  * The player's Options (the web's Options menu): Fit or Fill first, as a pair, then the quality,
- * the playback speed and the playback stats, ticked where they stand. A pick applies at once and
+ * the audio language (only for a stream with several), the playback speed and the playback
+ * stats, ticked where they stand. A pick applies at once and
  * the sheet stays open, so trying another is one more press.
  */
 export const OptionsSheet = ({
   prefs,
   speed,
   onQuality,
+  audioLanguages,
+  onAudioLanguage,
   onSpeed,
   onFit,
   onStats,
@@ -55,6 +60,9 @@ export const OptionsSheet = ({
   readonly prefs: PlayerPrefs;
   readonly speed: number;
   readonly onQuality: (quality: QualityChoice) => void;
+  /** The stream's languages when it has more than one; the choice shows only then. */
+  readonly audioLanguages: readonly string[] | undefined;
+  readonly onAudioLanguage: (preference: AudioLanguagePreference) => void;
   readonly onSpeed: (speed: number) => void;
   readonly onFit: (fit: FitMode) => void;
   readonly onStats: (on: boolean) => void;
@@ -93,6 +101,20 @@ export const OptionsSheet = ({
             onPress={() => onQuality(choice)}
           />
         ))}
+        {audioLanguages === undefined ? null : (
+          <>
+            <Heading>{m.player_audio_language()}</Heading>
+            {audioLanguagePreferences.map((preference) => (
+              <OptionRow
+                key={preference}
+                title={audioLanguageLabel(preference)}
+                hint={preference === "app" ? m.audio_language_app_detail() : undefined}
+                selected={preference === prefs.audioLanguage}
+                onPress={() => onAudioLanguage(preference)}
+              />
+            ))}
+          </>
+        )}
         <Heading>{m.player_speed()}</Heading>
         {playbackSpeeds.map((candidate) => (
           <OptionRow

@@ -42,7 +42,8 @@ const audioCodecs: Readonly<Record<string, string>> = {
 /**
  * What an Android device whose native probe fails is assumed to decode (and tests): H.264
  * up to 1080p, HEVC, AAC and MP3. AC-3 is left out on purpose so the server converts it to AAC
- * rather than risk a silent picture.
+ * rather than risk a silent picture. ExoPlayer switches between a stream's audio tracks itself,
+ * so the server sends every track and the player picks the language (`audioTrackSelection`).
  */
 export const assumedCapabilities: MediaCapabilities = {
   video: [
@@ -53,6 +54,7 @@ export const assumedCapabilities: MediaCapabilities = {
   audioPassthrough: [],
   hdr: false,
   canDeinterlace: true,
+  audioTrackSelection: true,
 };
 
 const known = (names: ReadonlyArray<string | undefined>): string[] => [
@@ -86,5 +88,6 @@ export const capabilitiesFrom = (report: NativeMediaReport | undefined): MediaCa
     audioPassthrough: known([...report.passthrough]),
     hdr: report.hdr,
     canDeinterlace: true,
+    audioTrackSelection: true,
   };
 };

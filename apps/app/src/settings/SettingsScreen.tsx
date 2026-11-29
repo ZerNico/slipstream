@@ -1,5 +1,11 @@
-import { type FitMode, type QualityChoice, qualityChoices } from "@slipstream/domain";
-import { deviceQualityLabel, languageName, locales, m } from "@slipstream/i18n";
+import {
+  type AudioLanguagePreference,
+  audioLanguagePreferences,
+  type FitMode,
+  type QualityChoice,
+  qualityChoices,
+} from "@slipstream/domain";
+import { audioLanguageLabel, deviceQualityLabel, languageName, locales, m } from "@slipstream/i18n";
 import { useQuery } from "@tanstack/react-query";
 import * as Network from "expo-network";
 import { type Href, useRouter } from "expo-router";
@@ -69,7 +75,7 @@ const fitName = (fit: FitMode): string =>
   fit === "fit" ? m.player_fit_short() : m.player_fill_short();
 
 /** What is picked in a sheet over the list. */
-type Picking = "language" | "quality" | "fit";
+type Picking = "language" | "quality" | "audioLanguage" | "fit";
 
 /** A group's heading, and for the household the line saying whom it applies to. */
 const GroupHeading = ({ title, note }: { readonly title: string; readonly note?: string }) => {
@@ -95,7 +101,7 @@ const GroupHeading = ({ title, note }: { readonly title: string; readonly note?:
 
 /**
  * Settings as a grouped list, the same groups as the web: who is signed in on which server at
- * the top; This device (its language, its video quality and Fit or Fill, the same choices the
+ * the top; This device (its language, its video quality, audio language and Fit or Fill, the same choices the
  * player's Options make, linking a TV on phones, choosing another server); Your profile (the
  * profile page, switching or adding a profile, signing out); and for an admin the Household's
  * sections, which apply to everyone (on TV each opens on the phone). The rail on TV; on phones
@@ -174,6 +180,17 @@ export const SettingsScreen = () => {
             hint={deviceQualityLabel(prefs.quality)}
             preferredFocus={target === row}
             onPress={() => pick("quality")}
+          />
+        );
+      case "audioLanguage":
+        return (
+          <OptionRow
+            key={row}
+            icon="audio"
+            title={m.player_audio_language()}
+            hint={audioLanguageLabel(prefs.audioLanguage)}
+            preferredFocus={target === row}
+            onPress={() => pick("audioLanguage")}
           />
         );
       case "fit":
@@ -391,6 +408,19 @@ export const SettingsScreen = () => {
           }))}
           selected={prefs.quality}
           onPick={(quality) => savePrefs({ quality })}
+          onClose={() => setPicking(undefined)}
+        />
+      ) : null}
+      {picking === "audioLanguage" ? (
+        <PickerSheet<AudioLanguagePreference>
+          title={m.player_audio_language()}
+          choices={audioLanguagePreferences.map((audioLanguage) => ({
+            value: audioLanguage,
+            label: audioLanguageLabel(audioLanguage),
+            hint: audioLanguage === "app" ? m.audio_language_app_detail() : undefined,
+          }))}
+          selected={prefs.audioLanguage}
+          onPick={(audioLanguage) => savePrefs({ audioLanguage })}
           onClose={() => setPicking(undefined)}
         />
       ) : null}

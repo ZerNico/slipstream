@@ -203,6 +203,78 @@ describe("playlist token", () => {
   });
 });
 
+/** A session for a recording asking for `language`, showing its playlist. */
+function LanguageSession({ language }: { language: string }) {
+  const { session } = usePlaybackSession(
+    { _tag: "Recording", recordingId: RecordingId.make("bilingual") },
+    { _tag: "Auto" },
+    0,
+    language,
+  );
+  return <span data-testid="url">{session?.playlistUrl ?? ""}</span>;
+}
+
+/** A server that records what sessions were opened and updated with. */
+const languageServer = () => {
+  const created: unknown[] = [];
+  const updates: unknown[] = [];
+  const client: SlipstreamClient = Object.assign(Object.create(null), {
+    playback: {
+      createSession: (request: { payload: unknown }) =>
+        Effect.sync(() => {
+          created.push(request.payload);
+          return answer(0);
+        }),
+      updateSession: (request: { payload: unknown }) =>
+        Effect.sync(() => {
+          updates.push(request.payload);
+          return answer(updates.length);
+        }),
+      endSession: () => Effect.void,
+    },
+  });
+  const api: Api = {
+    call: (f) => Effect.runPromise(f(client)),
+    events: () => () => {},
+    dispose: async () => {},
+  };
+  return { api, created, updates };
+};
+
+describe("audio language", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 10, 23, 20) });
+  });
+
+  it("opens the session with the wanted language and sends a change as an update", async () => {
+    const { api, created, updates } = languageServer();
+    const view = await mount(<LanguageSession language="de" />, api);
+    await advance(0);
+    expect(created).toEqual([expect.objectContaining({ audioLanguage: "de" })]);
+    expect(updates).toEqual([]);
+    await view.render(<LanguageSession language="en" />);
+    await advance(0);
+    expect(updates).toEqual([{ audioLanguage: "en" }]);
+    // The answer is the playlist for the new language.
+    expect(view.text("url")).toBe("/hls/recordings/r1.m3u8?token=t1");
+    // Back to the first track: an empty language, so the server forgets the earlier one.
+    await view.render(<LanguageSession language="" />);
+    await advance(0);
+    expect(updates).toEqual([{ audioLanguage: "en" }, { audioLanguage: "" }]);
+    await view.unmount();
+  });
+
+  it("asks for no language when the first track is wanted", async () => {
+    const { api, created, updates } = languageServer();
+    const view = await mount(<LanguageSession language="" />, api);
+    await advance(0);
+    expect(created).toHaveLength(1);
+    expect(created[0]).not.toHaveProperty("audioLanguage");
+    expect(updates).toEqual([]);
+    await view.unmount();
+  });
+});
+
 /** A live player on `src`. */
 function Harness({ src }: { src: string }) {
   const { videoRef, status } = useHlsPlayback(src, { kind: "live" });

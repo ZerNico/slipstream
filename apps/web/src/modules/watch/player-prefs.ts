@@ -1,9 +1,17 @@
 import { useSyncExternalStore } from "react";
-import { defaultFit, type FitMode, type QualityChoice, qualityChoices } from "@slipstream/domain";
+import {
+  type AudioLanguagePreference,
+  defaultAudioLanguagePreference,
+  defaultFit,
+  type FitMode,
+  parseAudioLanguagePreference,
+  type QualityChoice,
+  qualityChoices,
+} from "@slipstream/domain";
 
 /*
  * Player preferences of this device, not the account (SPEC §7.1): Fill or Fit, volume, mute,
- * the quality override, the playback stats overlay. One `ss-player.*` key each, so a broken value spoils nothing else.
+ * the quality override, the audio language, the playback stats overlay. One `ss-player.*` key each, so a broken value spoils nothing else.
  * Blocked or empty storage (private windows) means the defaults and a player that forgets.
  */
 
@@ -14,6 +22,8 @@ export interface PlayerPrefs {
   readonly volume: number;
   readonly muted: boolean;
   readonly quality: QualityChoice;
+  /** The audio language sessions ask for (Settings › This device, the player's audio menu). */
+  readonly audioLanguage: AudioLanguagePreference;
   /** The playback stats overlay. */
   readonly stats: boolean;
 }
@@ -24,6 +34,7 @@ export const defaultPrefs: PlayerPrefs = {
   volume: 100,
   muted: false,
   quality: "auto",
+  audioLanguage: defaultAudioLanguagePreference,
   stats: false,
 };
 
@@ -33,6 +44,7 @@ export const prefKeys = {
   volume: "ss-player.vol",
   muted: "ss-player.muted",
   quality: "ss-player.quality",
+  audioLanguage: "ss-player.audioLanguage",
   stats: "ss-player.stats",
 } as const;
 
@@ -57,11 +69,13 @@ export const readPrefs = (storage: PrefStorage | undefined): PlayerPrefs => {
   const muted = read(storage, prefKeys.muted);
   const quality = read(storage, prefKeys.quality);
   const stats = read(storage, prefKeys.stats);
+  const audioLanguage = read(storage, prefKeys.audioLanguage);
   return {
     fit: fit === "fit" || fit === "fill" ? fit : defaultPrefs.fit,
     volume: Number.isFinite(volume) ? clampVolume(volume) : defaultPrefs.volume,
     muted: muted === "true" ? true : muted === "false" ? false : defaultPrefs.muted,
     quality: qualityChoices.find((choice) => choice === quality) ?? defaultPrefs.quality,
+    audioLanguage: parseAudioLanguagePreference(audioLanguage),
     stats: stats === "true",
   };
 };
@@ -102,6 +116,7 @@ export const savePrefs = (patch: Partial<PlayerPrefs>): void => {
   if (patch.muted !== undefined) write(prefKeys.muted, String(patch.muted));
   if (patch.quality !== undefined) write(prefKeys.quality, patch.quality);
   if (patch.stats !== undefined) write(prefKeys.stats, String(patch.stats));
+  if (patch.audioLanguage !== undefined) write(prefKeys.audioLanguage, patch.audioLanguage);
   const next = { ...snapshot(), ...patch };
   cached = { key: JSON.stringify(next), prefs: next };
   for (const notify of listeners) notify();

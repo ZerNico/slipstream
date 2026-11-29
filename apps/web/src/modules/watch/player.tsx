@@ -57,6 +57,7 @@ import { readoutFor } from "./readout.ts";
 import { type StartAt, useHlsPlayback } from "./use-hls-playback.ts";
 import { usePinchFit } from "./use-pinch-fit.ts";
 import { usePlaybackSession } from "./use-playback-session.ts";
+import { useWantedAudioLanguage } from "./use-audio-language.ts";
 import {
   type PlayerLayout,
   toggleFullscreen,
@@ -133,7 +134,12 @@ export function Player(props: PlayerProps) {
   const now = useNow(1000);
   const osd = useOsd();
   const [attempt, setAttempt] = useState(0);
-  const session = usePlaybackSession(props.source, qualityRequest(prefs.quality), attempt);
+  const session = usePlaybackSession(
+    props.source,
+    qualityRequest(prefs.quality),
+    attempt,
+    useWantedAudioLanguage(),
+  );
   const {
     videoRef,
     snapshot,
@@ -334,6 +340,14 @@ export function Player(props: PlayerProps) {
     onVolume: setVolume,
     onSpeed: changeSpeed,
     onAudio: setAudioTrack,
+    // Only for a stream with more than one language.
+    audioLanguage:
+      session.session?.audioLanguages === undefined
+        ? undefined
+        : {
+            value: prefs.audioLanguage,
+            onChange: (audioLanguage) => savePrefs({ audioLanguage }),
+          },
     onSubtitle: setSubtitleTrack,
     onQuality: changeQuality,
     onFit: toggleFit,

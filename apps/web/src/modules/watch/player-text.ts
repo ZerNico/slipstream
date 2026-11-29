@@ -1,8 +1,19 @@
 import type { PlaybackSession } from "@slipstream/api";
-import { decisionText, deviceQualityLabel, m, transcodeReasonText } from "@slipstream/i18n";
+import {
+  audioLanguageLabel,
+  decisionText,
+  deviceQualityLabel,
+  m,
+  transcodeReasonText,
+} from "@slipstream/i18n";
 import type { DetailRow } from "./panel.tsx";
 import type { PlayerMenuOption } from "./player-menu.tsx";
-import { deliveryOf, qualityCapHeight, type QualityChoice } from "@slipstream/domain";
+import {
+  audioLanguagePreferences,
+  deliveryOf,
+  qualityCapHeight,
+  type QualityChoice,
+} from "@slipstream/domain";
 import { surroundAsStereo } from "./speed.ts";
 import type { MediaTrack } from "./use-hls-playback.ts";
 
@@ -30,6 +41,14 @@ export const audioOptions = (tracks: readonly MediaTrack[]): PlayerMenuOption[] 
           ...(detail ? { detail } : {}),
         };
       });
+
+/** The audio language rows: App language (saying it follows the app), Original, the languages. */
+export const audioLanguageOptions = (): PlayerMenuOption[] =>
+  audioLanguagePreferences.map((preference) => ({
+    value: preference,
+    label: audioLanguageLabel(preference),
+    ...(preference === "app" ? { detail: m.audio_language_app_detail() } : {}),
+  }));
 
 /** The short name of a quality choice, for the pill and the chip: "Default" for the household's. */
 export const qualityShort = (choice: QualityChoice): string =>

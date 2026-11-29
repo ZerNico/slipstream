@@ -82,6 +82,15 @@ describe("sessionRequest", () => {
     const atLive = sessionRequest({ _tag: "Live", channelId, from: "live" });
     expect(atLive.startsBehindLive).toBeUndefined();
   });
+
+  it("asks for the preferred audio language, none for the first track", () => {
+    const target = { _tag: "Live", channelId: "f1" as never, from: "live" } as const;
+    const german = sessionRequest(target, "lan", { _tag: "Auto" }, undefined, "de");
+    expect(Schema.encodeSync(PlaybackSessionRequest)(german).audioLanguage).toBe("de");
+    expect(sessionRequest(target, "lan", { _tag: "Auto" }, undefined, "")).not.toHaveProperty(
+      "audioLanguage",
+    );
+  });
 });
 
 describe("positionForInstant", () => {

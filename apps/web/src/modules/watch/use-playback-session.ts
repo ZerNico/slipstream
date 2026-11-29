@@ -11,6 +11,7 @@ import type { NetworkKind, QualityRequest, SourceId } from "@slipstream/domain";
 import { useApi } from "~/api/hooks.ts";
 import { keys } from "~/api/queries.ts";
 import { browserCapabilities } from "./capabilities.ts";
+import { useSessionAudioLanguage } from "./use-audio-language.ts";
 
 /** The server refused a live stream: no free watching stream, or this profile's limit. */
 export interface StreamLimit {
@@ -55,20 +56,23 @@ export const networkKind = (): NetworkKind => {
  *
  * The playlist token lasts as long as the sign-in, so nothing ever renews it. The session ends
  * on unmount so the server can stop any conversion it started. `attempt` opens a
- * fresh one (Try again).
+ * fresh one (Try again). `audioLanguage` is the language to ask for ("" for the first track); a
+ * change is sent to the running session (`useSessionAudioLanguage`).
  */
 export function usePlaybackSession(
   source: PlaybackSource | undefined,
   quality: QualityRequest,
   attempt = 0,
+  audioLanguage = "",
 ) {
   const api = useApi();
   const key = source === undefined ? "none" : sourceKey(source);
   const query = useQuery({
     queryKey: keys.playbackSession(key, attempt),
     enabled: source !== undefined,
-    queryFn: () =>
-      api.call((client) =>
+    queryFn: () => {
+      const language = audio.opening();
+      return api.call((client) =>
         client.playback
           .createSession({
             payload: {
@@ -77,6 +81,7 @@ export function usePlaybackSession(
               capabilities: browserCapabilities(),
               quality,
               network: networkKind(),
+              ...(language === "" ? {} : { audioLanguage: language }),
             },
           })
           .pipe(
@@ -95,7 +100,8 @@ export function usePlaybackSession(
               Effect.succeed<SessionResult>({ _tag: "Forbidden" }),
             ),
           ),
-      ),
+      );
+    },
     // A session is a server resource: never share, refetch or revive it.
     staleTime: Infinity,
     gcTime: 0,
@@ -136,6 +142,8 @@ export function usePlaybackSession(
       return undefined;
     }
   };
+  // Defined after the query, whose queryFn only runs once the render is done.
+  const audio = useSessionAudioLanguage(id, audioLanguage, send);
 
   return {
     query,

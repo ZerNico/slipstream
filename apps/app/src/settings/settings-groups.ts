@@ -8,7 +8,7 @@ import { householdDefaultHintText, m } from "@slipstream/i18n";
  */
 
 /** A row of This device. */
-export type DeviceRow = "language" | "quality" | "fit" | "link" | "server";
+export type DeviceRow = "language" | "quality" | "audioLanguage" | "fit" | "link" | "server";
 
 /** A row of Your profile. */
 export type ProfileRow = "profile" | "switch" | "add" | "signOut";
@@ -34,7 +34,14 @@ export const settingsRows = (input: {
   /** More than one profile is signed in on this device. */
   readonly shared: boolean;
 }): SettingsRows => ({
-  device: ["language", "quality", "fit", ...(input.tv ? [] : ["link" as const]), "server"],
+  device: [
+    "language",
+    "quality",
+    "audioLanguage",
+    "fit",
+    ...(input.tv ? [] : ["link" as const]),
+    "server",
+  ],
   profile: ["profile", ...(input.shared ? ["switch" as const] : []), "add", "signOut"],
   household: input.admin ? ["sources", "recording", "users", "playback", "storage"] : [],
 });

@@ -25,6 +25,8 @@ export interface ReadySession {
   readonly startAt: number | undefined;
   /** How the server delivers the stream (the playback stats); a quality change replaces it. */
   readonly plan: PlaybackSession["plan"];
+  /** The stream's audio languages when it has more than one: Options offers the choice then. */
+  readonly audioLanguages: PlaybackSession["audioLanguages"];
 }
 
 /** Where the session stands. */
@@ -52,16 +54,19 @@ const unexpected: SessionState = { _tag: "Failed", failure: { _tag: "Other" } };
  * The signed playlist URL lasts as long as the sign-in, so it is never renewed. `update`
  * reports a new speed; `changeQuality` asks for another quality on the same session and swaps in
  * the playlist the server answers with (the player keeps its position across the swap). The
- * session starts with `quality`, read once. Pass a memoised `target`: a new object starts a new
- * session.
+ * session starts with `quality` and `audioLanguage` ("" for the first track), read once;
+ * `changeAudioLanguage` asks for another language like `changeQuality`. Pass a memoised
+ * `target`: a new object starts a new session.
  */
 export const usePlaybackSession = (
   target: PlayTarget | undefined,
   quality: QualityRequest = { _tag: "Auto" },
+  audioLanguage = "",
 ): {
   readonly state: SessionState;
   readonly update: (patch: PlaybackSessionUpdate) => void;
   readonly changeQuality: (quality: QualityRequest) => void;
+  readonly changeAudioLanguage: (audioLanguage: string) => void;
 } => {
   const { stored, runAction } = useSession();
   const baseUrl = stored.server?.url;
@@ -70,6 +75,7 @@ export const usePlaybackSession = (
   // The quality the next session starts with; a change on a running session goes through
   // `changeQuality`, so it never restarts the session.
   const startQuality = useRef(quality);
+  const startAudioLanguage = useRef(audioLanguage);
 
   useEffect(() => {
     if (target === undefined || baseUrl === undefined) return;
@@ -82,7 +88,15 @@ export const usePlaybackSession = (
     currentNetwork()
       .then((network) =>
         runAction(
-          startSession(sessionRequest(target, network, startQuality.current, deviceCapabilities())),
+          startSession(
+            sessionRequest(
+              target,
+              network,
+              startQuality.current,
+              deviceCapabilities(),
+              startAudioLanguage.current,
+            ),
+          ),
         ),
       )
       .then((start) => {
@@ -105,6 +119,7 @@ export const usePlaybackSession = (
             startAt:
               session.startAt === undefined ? undefined : DateTime.toEpochMillis(session.startAt),
             plan: session.plan,
+            audioLanguages: session.audioLanguages,
           },
         });
       })
@@ -163,5 +178,17 @@ export const usePlaybackSession = (
     [runAction, baseUrl],
   );
 
-  return { state, update, changeQuality };
+  // Another language: ExoPlayer picks it among the tracks it has; the server sends another
+  // playlist only when its delivery changes (a converted sound is the chosen track alone).
+  const changeAudioLanguage = useCallback(
+    (next: string) => {
+      startAudioLanguage.current = next;
+      const id = current.current;
+      if (id === undefined) return;
+      update({ audioLanguage: next });
+    },
+    [update],
+  );
+
+  return { state, update, changeQuality, changeAudioLanguage };
 };

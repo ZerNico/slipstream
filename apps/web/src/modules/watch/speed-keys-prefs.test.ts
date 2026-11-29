@@ -86,9 +86,25 @@ describe("player preferences", () => {
           [prefKeys.muted]: "true",
           [prefKeys.quality]: "nonsense",
           [prefKeys.stats]: "true",
+          [prefKeys.audioLanguage]: "klingon",
         }),
       ),
-    ).toEqual({ fit: "fit", volume: 100, muted: true, quality: "auto", stats: true });
+    ).toEqual({
+      fit: "fit",
+      volume: 100,
+      muted: true,
+      quality: "auto",
+      audioLanguage: "app",
+      stats: true,
+    });
+  });
+
+  it("remember the audio language, the app's language until someone picks one", () => {
+    expect(defaultPrefs.audioLanguage).toBe("app");
+    expect(readPrefs(storage({ [prefKeys.audioLanguage]: "original" })).audioLanguage).toBe(
+      "original",
+    );
+    expect(readPrefs(storage({ [prefKeys.audioLanguage]: "fr" })).audioLanguage).toBe("fr");
   });
 
   it("turn a quality choice into what the server is asked for", () => {
