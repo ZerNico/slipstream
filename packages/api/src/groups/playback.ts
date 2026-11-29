@@ -25,6 +25,8 @@ import { Authentication } from "../security.ts";
 export { PlaybackSource } from "@slipstream/domain";
 
 const PlaybackRate = Schema.Finite.check(Schema.isBetween({ minimum: 0.25, maximum: 4 }));
+/** A language code (ISO 639-1 or 639-2, any case). */
+const AudioLanguage = Schema.String.check(Schema.isMinLength(1));
 const MeasuredKbps = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
 
 /** A client asks to play something and says what it can decode. */
@@ -42,11 +44,11 @@ export const PlaybackSessionRequest = Schema.Struct({
   /** Playback speed; above 1 while catching up (surround passthrough then turns stereo). */
   playbackRate: Schema.optionalKey(PlaybackRate),
   /**
-   * Preferred audio language, in any spelling of ISO 639-1 or 639-2 ("de", "deu", "ger"); "" for
-   * the stream's first track. A player that switches tracks itself (`audioTrackSelection`) gets
+   * Preferred audio language, in any spelling of ISO 639-1 or 639-2 ("de", "deu", "ger"); absent
+   * for the stream's first track. A player that switches tracks itself (`audioTrackSelection`) gets
    * every track and picks this one; another gets this one alone when it is not the first.
    */
-  audioLanguage: Schema.optionalKey(Schema.String),
+  audioLanguage: Schema.optionalKey(AudioLanguage),
   /**
    * A live session the player starts behind the live edge (from the start of the rewind buffer,
    * a resume position): its picture conversion is its own rather than shared with the channel's
@@ -66,8 +68,8 @@ export const PlaybackSessionUpdate = Schema.Struct({
   network: Schema.optionalKey(NetworkKind),
   measuredKbps: Schema.optionalKey(MeasuredKbps),
   playbackRate: Schema.optionalKey(PlaybackRate),
-  /** Another preferred audio language; "" for the first track again. */
-  audioLanguage: Schema.optionalKey(Schema.String),
+  /** Another preferred audio language; `null` for the stream's first track again. */
+  audioLanguage: Schema.optionalKey(Schema.NullOr(AudioLanguage)),
 }).annotate({ identifier: "PlaybackSessionUpdate" });
 export type PlaybackSessionUpdate = typeof PlaybackSessionUpdate.Type;
 

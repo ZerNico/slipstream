@@ -92,10 +92,10 @@ export const sameLanguage = (a: string | undefined, b: string | undefined): bool
  */
 export const audioTrackFor = (
   languages: ReadonlyArray<string | undefined>,
-  wanted: string | undefined,
+  wanted: string | null | undefined,
 ): number | undefined => {
   if (languages.length === 0) return undefined;
-  const found = languages.findIndex((language) => sameLanguage(language, wanted));
+  const found = languages.findIndex((language) => sameLanguage(language, wanted ?? undefined));
   return found >= 0 ? found : 0;
 };
 
@@ -143,15 +143,14 @@ export const parseAudioLanguagePreference = (value: unknown): AudioLanguagePrefe
 
 /**
  * The language a playback session asks for (`audioLanguage`): the app's language for "app"
- * (`appLanguage`, BCP 47), the chosen one, or "" for the first track ("original"). An empty
- * string, unlike leaving the field out, also clears an earlier choice on a session update.
+ * (`appLanguage`, BCP 47), the chosen one, or `null` for the stream's first track ("original").
  */
 export const audioLanguageRequest = (
   preference: AudioLanguagePreference,
   appLanguage: string,
-): string =>
+): string | null =>
   preference === "original"
-    ? ""
+    ? null
     : preference === "app"
-      ? (languageKey(appLanguage) ?? "")
+      ? (languageKey(appLanguage) ?? null)
       : preference;

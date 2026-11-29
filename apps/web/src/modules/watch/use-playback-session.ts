@@ -56,14 +56,14 @@ export const networkKind = (): NetworkKind => {
  *
  * The playlist token lasts as long as the sign-in, so nothing ever renews it. The session ends
  * on unmount so the server can stop any conversion it started. `attempt` opens a
- * fresh one (Try again). `audioLanguage` is the language to ask for ("" for the first track); a
+ * fresh one (Try again). `audioLanguage` is the language to ask for (`null` for the first track); a
  * change is sent to the running session (`useSessionAudioLanguage`).
  */
 export function usePlaybackSession(
   source: PlaybackSource | undefined,
   quality: QualityRequest,
   attempt = 0,
-  audioLanguage = "",
+  audioLanguage: string | null = null,
 ) {
   const api = useApi();
   const key = source === undefined ? "none" : sourceKey(source);
@@ -81,7 +81,7 @@ export function usePlaybackSession(
               capabilities: browserCapabilities(),
               quality,
               network: networkKind(),
-              ...(language === "" ? {} : { audioLanguage: language }),
+              ...(language === null ? {} : { audioLanguage: language }),
             },
           })
           .pipe(

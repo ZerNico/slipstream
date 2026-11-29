@@ -248,7 +248,7 @@ export const sessionRequest = (
   network: NetworkKind = "lan",
   quality: QualityRequest = { _tag: "Auto" },
   capabilities: MediaCapabilities = assumedCapabilities,
-  audioLanguage = "",
+  audioLanguage: string | null = null,
 ): PlaybackSessionRequest => ({
   source:
     target._tag === "Live"
@@ -266,7 +266,7 @@ export const sessionRequest = (
   capabilities,
   quality,
   network,
-  ...(audioLanguage === "" ? {} : { audioLanguage }),
+  ...(audioLanguage === null ? {} : { audioLanguage }),
   // Live from the start of the buffer or a resume point converts on its own (server limit).
   ...(target._tag === "Live" && target.from !== "live" ? { startsBehindLive: true } : {}),
 });

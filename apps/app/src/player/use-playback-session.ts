@@ -54,19 +54,19 @@ const unexpected: SessionState = { _tag: "Failed", failure: { _tag: "Other" } };
  * The signed playlist URL lasts as long as the sign-in, so it is never renewed. `update`
  * reports a new speed; `changeQuality` asks for another quality on the same session and swaps in
  * the playlist the server answers with (the player keeps its position across the swap). The
- * session starts with `quality` and `audioLanguage` ("" for the first track), read once;
+ * session starts with `quality` and `audioLanguage` (`null` for the first track), read once;
  * `changeAudioLanguage` asks for another language like `changeQuality`. Pass a memoised
  * `target`: a new object starts a new session.
  */
 export const usePlaybackSession = (
   target: PlayTarget | undefined,
   quality: QualityRequest = { _tag: "Auto" },
-  audioLanguage = "",
+  audioLanguage: string | null = null,
 ): {
   readonly state: SessionState;
   readonly update: (patch: PlaybackSessionUpdate) => void;
   readonly changeQuality: (quality: QualityRequest) => void;
-  readonly changeAudioLanguage: (audioLanguage: string) => void;
+  readonly changeAudioLanguage: (audioLanguage: string | null) => void;
 } => {
   const { stored, runAction } = useSession();
   const baseUrl = stored.server?.url;
@@ -181,7 +181,7 @@ export const usePlaybackSession = (
   // Another language: ExoPlayer picks it among the tracks it has; the server sends another
   // playlist only when its delivery changes (a converted sound is the chosen track alone).
   const changeAudioLanguage = useCallback(
-    (next: string) => {
+    (next: string | null) => {
       startAudioLanguage.current = next;
       const id = current.current;
       if (id === undefined) return;

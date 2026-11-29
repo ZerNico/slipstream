@@ -204,7 +204,7 @@ describe("playlist token", () => {
 });
 
 /** A session for a recording asking for `language`, showing its playlist. */
-function LanguageSession({ language }: { language: string }) {
+function LanguageSession({ language }: { language: string | null }) {
   const { session } = usePlaybackSession(
     { _tag: "Recording", recordingId: RecordingId.make("bilingual") },
     { _tag: "Auto" },
@@ -257,16 +257,16 @@ describe("audio language", () => {
     expect(updates).toEqual([{ audioLanguage: "en" }]);
     // The answer is the playlist for the new language.
     expect(view.text("url")).toBe("/hls/recordings/r1.m3u8?token=t1");
-    // Back to the first track: an empty language, so the server forgets the earlier one.
-    await view.render(<LanguageSession language="" />);
+    // Back to the first track: null, so the server forgets the earlier one.
+    await view.render(<LanguageSession language={null} />);
     await advance(0);
-    expect(updates).toEqual([{ audioLanguage: "en" }, { audioLanguage: "" }]);
+    expect(updates).toEqual([{ audioLanguage: "en" }, { audioLanguage: null }]);
     await view.unmount();
   });
 
   it("asks for no language when the first track is wanted", async () => {
     const { api, created, updates } = languageServer();
-    const view = await mount(<LanguageSession language="" />, api);
+    const view = await mount(<LanguageSession language={null} />, api);
     await advance(0);
     expect(created).toHaveLength(1);
     expect(created[0]).not.toHaveProperty("audioLanguage");

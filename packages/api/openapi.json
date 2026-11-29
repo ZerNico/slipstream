@@ -2524,8 +2524,7 @@
                 "all",
                 "added",
                 "notAdded",
-                "new",
-                "ignored"
+                "new"
               ]
             },
             "required": false
@@ -8820,7 +8819,15 @@
             "maximum": 4
           },
           "audioLanguage": {
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -8979,7 +8986,8 @@
             "maximum": 4
           },
           "audioLanguage": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1
           },
           "startsBehindLive": {
             "type": "boolean"
@@ -13214,11 +13222,6 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
-          },
-          "ignored": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
           }
         },
         "required": [
@@ -13226,8 +13229,7 @@
           "withGuide",
           "guideCoverage",
           "added",
-          "new",
-          "ignored"
+          "new"
         ],
         "additionalProperties": false
       },
@@ -13301,9 +13303,6 @@
           "new": {
             "type": "boolean"
           },
-          "ignored": {
-            "type": "boolean"
-          },
           "gone": {
             "type": "boolean"
           }
@@ -13315,7 +13314,6 @@
           "qualityRank",
           "hasGuide",
           "new",
-          "ignored",
           "gone"
         ],
         "additionalProperties": false

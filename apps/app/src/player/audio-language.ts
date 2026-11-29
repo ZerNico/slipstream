@@ -12,7 +12,7 @@ import { getLocale } from "@slipstream/i18n";
  */
 
 /** What sessions ask for: the preference, "App language" read as the app's language now. */
-export const wantedAudioLanguage = (preference: AudioLanguagePreference): string =>
+export const wantedAudioLanguage = (preference: AudioLanguagePreference): string | null =>
   audioLanguageRequest(preference, getLocale());
 
 /**
@@ -22,7 +22,7 @@ export const wantedAudioLanguage = (preference: AudioLanguagePreference): string
  */
 export const preferredAudioTrack = (
   tracks: ReadonlyArray<{ readonly index: number; readonly language?: string | undefined }>,
-  wanted: string,
+  wanted: string | null,
 ): number | undefined => {
   if (tracks.length < 2) return undefined;
   const position = audioTrackFor(

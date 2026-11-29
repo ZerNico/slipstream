@@ -80,7 +80,7 @@ describe("audio language preference", () => {
     expect(audioLanguageRequest("app", "de")).toBe("de");
     expect(audioLanguageRequest("app", "en-GB")).toBe("en");
     expect(audioLanguageRequest("fr", "de")).toBe("fr");
-    expect(audioLanguageRequest("original", "de")).toBe("");
+    expect(audioLanguageRequest("original", "de")).toBeNull();
   });
 
   it("reads stored values, defaulting to the app's language", () => {

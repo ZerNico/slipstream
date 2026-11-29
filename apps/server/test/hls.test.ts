@@ -388,7 +388,7 @@ describe("live and range playlists", () => {
     expect(browser.playlistUrl).toContain("/none_track-1.m3u8?");
     // Back to the first track: the stored segments again.
     const original = await admin.request("PATCH", `/api/playback/sessions/${browser.id}`, {
-      audioLanguage: "",
+      audioLanguage: null,
     });
     expect(original.status).toBe(200);
     const back = original.json as Answer;

@@ -849,7 +849,15 @@ const makePlayback = Effect.gen(function* () {
       const { source } = session.request;
       const stored = yield* requireSource(viewer, source);
       const floor = yield* rangeFloor(viewer);
-      const request = { ...session.request, ...update };
+      const { audioLanguage, ...changes } = update;
+      const { audioLanguage: previous, ...kept } = session.request;
+      // `null` asks for the first track again; absent keeps the language asked for before.
+      const language = audioLanguage === undefined ? previous : (audioLanguage ?? undefined);
+      const request: PlaybackSessionRequest = {
+        ...kept,
+        ...changes,
+        ...(language === undefined ? {} : { audioLanguage: language }),
+      };
       const decision = yield* decide(
         channelOf(source, stored),
         sessionId,

@@ -6,9 +6,9 @@ import { usePlayerPrefs } from "./player-prefs.ts";
 
 /**
  * The audio language this browser asks a session for (`audioLanguage`): its preference, with
- * "App language" read as the language the app is in now, "" for the first track.
+ * "App language" read as the language the app is in now, `null` for the first track.
  */
-export const useWantedAudioLanguage = (): string => {
+export const useWantedAudioLanguage = (): string | null => {
   const { audioLanguage } = usePlayerPrefs();
   return audioLanguageRequest(audioLanguage, useLocale());
 };
@@ -22,9 +22,9 @@ export const useWantedAudioLanguage = (): string => {
  */
 export const useSessionAudioLanguage = (
   id: string | undefined,
-  wanted: string,
+  wanted: string | null,
   send: (patch: PlaybackSessionUpdate) => Promise<unknown>,
-): { readonly opening: () => string } => {
+): { readonly opening: () => string | null } => {
   const applied = useRef(wanted);
   useEffect(() => {
     if (id === undefined || applied.current === wanted) return;

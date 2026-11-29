@@ -10,7 +10,7 @@ describe("wantedAudioLanguage", () => {
     setLocale("de");
     expect(wantedAudioLanguage("app")).toBe("de");
     expect(wantedAudioLanguage("fr")).toBe("fr");
-    expect(wantedAudioLanguage("original")).toBe("");
+    expect(wantedAudioLanguage("original")).toBeNull();
   });
 });
 
@@ -25,7 +25,7 @@ describe("preferredAudioTrack", () => {
 
   it("plays the first track when none matches or the first is wanted", () => {
     expect(preferredAudioTrack(tracks, "fr")).toBe(3);
-    expect(preferredAudioTrack(tracks, "")).toBe(3);
+    expect(preferredAudioTrack(tracks, null)).toBe(3);
   });
 
   it("chooses nothing with one track or none", () => {
