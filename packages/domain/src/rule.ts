@@ -1,16 +1,12 @@
-import { Effect, Schema, Struct } from "effect";
+import { Schema, Struct } from "effect";
 import { CollectionId, RuleId, UserId } from "./ids.ts";
 import { evaluateMatcher, Matcher, type MatchResult } from "./matcher.ts";
 import type { Programme } from "./programme.ts";
 import { Retention } from "./recording.ts";
-import { templateVariables } from "./collection.ts";
-import { builtInVariables } from "./parts.ts";
 import { Instant, Padding, padRange, type TimeRange } from "./time.ts";
 
 /** The longest rule name; long enough for any title "Record every…" names a rule after. */
 export const ruleNameMaxLength = 200;
-/** The longest export path template a rule takes. */
-export const exportTemplateMaxLength = 512;
 
 /** A standing order to record whatever matches. Rules decide what is recorded, not where. */
 export const Rule = Schema.Struct({
@@ -24,13 +20,6 @@ export const Rule = Schema.Struct({
   retention: Retention,
   /** The collection recordings of this rule go to; wins over matcher specificity. */
   collectionId: Schema.optionalKey(CollectionId),
-  /**
-   * Export path template, overriding the global one: relative, inside the export folder, with
-   * known `{variables}` only (`exportTemplateProblems`). Only admins set it.
-   */
-  exportTemplate: Schema.optionalKey(
-    Schema.String.check(Schema.isMaxLength(exportTemplateMaxLength)),
-  ),
   createdAt: Instant,
   /**
    * "Only episodes you don't have yet" (true) or "Every airing" (false): whether an airing of an
@@ -68,43 +57,6 @@ export const RuleUpdate = Rule.mapFields((fields) => ({
   identifier: "RuleUpdate",
 });
 export type RuleUpdate = typeof RuleUpdate.Type;
-
-/** Something wrong with a rule's export path template. */
-export type ExportTemplateProblem =
-  | { readonly _tag: "AbsolutePath" }
-  | { readonly _tag: "ParentFolder" }
-  | { readonly _tag: "UnknownVariable"; readonly name: string };
-
-/**
- * Checks an export path template: it must stay inside the export folder (relative, no `..`
- * folder, no drive letter) and use only built-in variables or the matcher's regex group names.
- */
-export const exportTemplateProblems = (
-  template: string,
-  matcher: Matcher,
-): Array<ExportTemplateProblem> => {
-  const problems: Array<ExportTemplateProblem> = [];
-  if (/^(?:[/\\~]|[A-Za-z]:)/u.test(template)) problems.push({ _tag: "AbsolutePath" });
-  if (template.split(/[/\\]/u).some((segment) => segment.trim() === "..")) {
-    problems.push({ _tag: "ParentFolder" });
-  }
-  const known = new Set<string>([...builtInVariables, ...regexGroupNames(matcher)]);
-  for (const name of templateVariables(template)) {
-    if (!known.has(name)) problems.push({ _tag: "UnknownVariable", name });
-  }
-  return problems;
-};
-
-/** The named groups of a matcher's regex conditions ("series", "episode"). */
-const regexGroupNames = (matcher: Matcher): Array<string> =>
-  matcher.title.flatMap((condition) =>
-    condition._tag === "Regex"
-      ? Array.from(
-          condition.pattern.matchAll(/\(\?<([A-Za-z_$][\w$]*)>/gu),
-          (match) => match[1] ?? "",
-        )
-      : [],
-  );
 
 /** A programme a rule wants recorded, with the padded range to retain. */
 export interface RuleMatch {

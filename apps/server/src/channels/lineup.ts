@@ -236,7 +236,6 @@ export const addStreamsAsChannels = (tx: Transaction, streams: ReadonlyArray<Str
         favourite: false,
         hidden: false,
         removedAt: null,
-        mergedInto: null,
       };
       yield* tx.insert(channels).values(row);
       yield* appendStreams(

@@ -92,7 +92,6 @@ export const recording = (options: RecordingFixture): RecordingEntry =>
     ownerIds: options.ownerIds ?? ["u1"],
     protected: options.protected ?? false,
     labels: [],
-    exportStatus: "none",
     createdAt: iso(0),
     group: {
       source: "title",

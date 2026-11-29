@@ -493,7 +493,6 @@ const seedRecording = (id: string, channelId: string) =>
       state: "completed",
       problems: [],
       protected: false,
-      exportStatus: "none",
       createdAt: 0,
     }),
   );
@@ -673,7 +672,6 @@ describe("merging and splitting", () => {
     const [gone] = await server.run(
       server.db.read.select().from(channels).where(eq(channels.id, other.id)),
     );
-    expect(gone).toMatchObject({ mergedInto: keep.id });
     expect(gone?.removedAt).not.toBeNull();
 
     const again = await admin.request("POST", "/api/channels/merge", {

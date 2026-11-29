@@ -234,7 +234,6 @@ export const draftCategories = (draft: Pick<SeriesDraft, "conditions">): Array<s
  * to the draft right now; it is saved when the draft follows the defaults.
  */
 export const toRuleInput = (draft: SeriesDraft, fallback: Padding): RuleDraft => {
-  const exportTemplate = draft.base?.exportTemplate;
   const padding = draft.padding ?? fallback;
   return {
     name: draft.name.trim(),
@@ -253,7 +252,6 @@ export const toRuleInput = (draft: SeriesDraft, fallback: Padding): RuleDraft =>
     retention: retention(draft.keep, draft.keepCount),
     skipRepeats: draft.skipRepeats,
     ...(draft.collectionId === undefined ? {} : { collectionId: draft.collectionId }),
-    ...(exportTemplate === undefined ? {} : { exportTemplate }),
   };
 };
 

@@ -585,6 +585,7 @@ describe("previews", () => {
           matcher: matcher(),
           padding: { beforeMinutes: 1, afterMinutes: 2 },
           retention: { _tag: "KeepAll" },
+          skipRepeats: true,
         },
       })
     ).json as { matches: Array<{ group?: { source: string } }> };

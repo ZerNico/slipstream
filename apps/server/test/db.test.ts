@@ -46,7 +46,6 @@ const recording = (id: string, hidden: Partial<typeof recordings.$inferInsert>) 
   state: "failed" as const,
   problems: [],
   protected: false,
-  exportStatus: "none" as const,
   createdAt: 0,
   ...hidden,
 });
@@ -235,44 +234,6 @@ describe("Db", () => {
   );
 });
 
-describe("channel management migration", () => {
-  it.effect("upgrades without new streams or number clashes: old streams count as reviewed", () =>
-    Effect.gen(function* () {
-      const root = yield* tempDir;
-      const all = readdirSync(migrationsFolder).toSorted();
-      const target = "20261125133819_channel_management";
-      const partial = join(root, "partial");
-      for (const folder of all.slice(0, all.indexOf(target))) {
-        cpSync(join(migrationsFolder, folder), join(partial, folder), { recursive: true });
-      }
-      const client = yield* SqliteClient.make({ filename: join(root, "test.db") }).pipe(
-        Effect.provide(Reactivity.layer),
-      );
-      const db = yield* makeWithDefaults().pipe(
-        Effect.provideService(SqliteClient.SqliteClient, client),
-      );
-      const backupDir = join(root, "backups");
-      yield* migrateWithBackup(db, client, { backupDir, folder: partial });
-      yield* client.unsafe(
-        `INSERT INTO sources (id, name, config, refresh_interval_minutes, headers, guide_cleanup, enabled, health, last_refresh_at) VALUES ('s1', 'Old', 'x', 60, '{}', '{}', 1, 'ok', 500)`,
-      );
-      yield* client.unsafe(
-        `INSERT INTO source_streams (id, source_id, upstream_id, name, url, last_seen_at) VALUES ('st1', 's1', 'u1', 'ZDF', 'x', 500)`,
-      );
-      const upgrade = yield* migrateWithBackup(db, client, { backupDir });
-      assert.include(upgrade.applied, target);
-      const [stream] = yield* client.unsafe<{ first_seen_at: number; ignored_at: null }>(
-        "SELECT first_seen_at, ignored_at FROM source_streams",
-      );
-      assert.deepStrictEqual(stream, { first_seen_at: 500, ignored_at: null });
-      const [source] = yield* client.unsafe<{ reviewed_at: number; auto_add_new: number }>(
-        "SELECT reviewed_at, auto_add_new FROM sources",
-      );
-      assert.deepStrictEqual(source, { reviewed_at: 500, auto_add_new: 0 });
-    }).pipe(Effect.scoped),
-  );
-});
-
 describe("migrateWithBackup", () => {
   it.effect("backs the database up before applying a pending migration", () =>
     Effect.gen(function* () {
@@ -301,15 +262,15 @@ describe("migrateWithBackup", () => {
       assert.strictEqual(statSync(backupDir).mode & 0o777, 0o700);
       assert.strictEqual(statSync(backupFile).mode & 0o777, 0o600);
 
-      // The backup is the database as it was: tables of the first migration, no search index.
+      // The backup is the database as it was: after the first migration, before the next.
       const backup = new DatabaseSync(backupFile, { readOnly: true });
-      const tables = backup
-        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+      const columns = backup
+        .prepare("SELECT name FROM pragma_table_info('recordings')")
         .all()
         .map((row) => String(row["name"]));
       backup.close();
-      assert.include(tables, "recordings");
-      assert.notInclude(tables, "programmes_fts");
+      assert.include(columns, "title");
+      assert.include(columns, "export_status");
 
       const again = yield* migrateWithBackup(db, client, { backupDir });
       assert.deepStrictEqual(again, { applied: [], backup: undefined });

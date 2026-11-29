@@ -60,17 +60,19 @@ export const primaryLabel = (entry: Entry): string => {
 export const opensChoice = (action: PrimaryAction): boolean =>
   action.kind === "resumeAt" || action.kind === "watch" || action.kind === "resumeFrom";
 
-/** The "Exported as" fact (SPEC §8.4): done, planned for when it ends, nothing, or export off. */
+/**
+ * The "Saved as" fact (SPEC §8.4): the recording's file in the recordings directory, written or
+ * planned for when it ends; nothing before a finished recording's file is written, or when
+ * nothing was captured.
+ */
 export type ExportFact =
   | { readonly kind: "done"; readonly path: string }
   | { readonly kind: "planned"; readonly path: string }
-  | { readonly kind: "nothingCaptured" }
-  | { readonly kind: "off" };
+  | { readonly kind: "none" };
 
-/** Works out the export fact. A running recording is never "exported" yet. */
+/** Works out the file fact. A running recording's file is never written yet. */
 export const exportFact = (entry: Entry): ExportFact => {
-  if (entry.state === "failed") return { kind: "nothingCaptured" };
-  if (entry.exportPath === undefined) return { kind: "off" };
+  if (entry.state === "failed" || entry.exportPath === undefined) return { kind: "none" };
   return entry.state === "recording" || entry.state === "scheduled"
     ? { kind: "planned", path: entry.exportPath }
     : { kind: "done", path: entry.exportPath };

@@ -70,9 +70,10 @@ export const RecordingEntry = Recording.mapFields(
     /** The picture every surface shows for it, from `resolveArtwork` (SPEC 7.4). */
     artwork: Schema.optionalKey(Artwork),
     /**
-     * The absolute export path: where it was exported, or for scheduled and running recordings
-     * where it will be ("When the recording ends, as /media/tv/…"). Absent when export is off
-     * or nothing was captured.
+     * Its file in the recordings directory, relative to it (`Formel 1/2026/Qualifying.ts`):
+     * where it was written, or for scheduled and running recordings where it will be ("When the
+     * recording ends, as …"). Absent while a finished recording's file is not written yet, and
+     * when nothing was captured.
      */
     exportPath: Schema.optionalKey(Schema.String),
     /** On a repeat: the damaged recording it replaces ("Replaces the recording from Sun 22"). */

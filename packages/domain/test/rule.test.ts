@@ -4,7 +4,7 @@ import { CollectionId, ProgrammeId } from "../src/ids.ts";
 import { emptyMatcher, matcherProblems } from "../src/matcher.ts";
 import { findDuplicate } from "../src/airing.ts";
 import { type PlanExisting, type PlanningContext, planRecordings } from "../src/planner.ts";
-import { exportTemplateProblems, matchRule, type Rule } from "../src/rule.ts";
+import { matchRule, type Rule } from "../src/rule.ts";
 import { seriesPrefix, seriesRule } from "../src/series-rule.ts";
 import { sameEpisode } from "../src/episode.ts";
 import type { UserId } from "../src/ids.ts";
@@ -138,28 +138,6 @@ describe("unsafe regexes", () => {
     const { planned } = planRecordings([evil], [race, longTitle], [], { timeZone, now: 0 });
     expect(planned).toEqual([]);
     expect(performance.now() - started).toBeLessThan(500);
-  });
-});
-
-describe("export templates", () => {
-  const named = {
-    ...emptyMatcher,
-    title: [{ _tag: "Regex" as const, pattern: "^(?<series>.+?): (?<episode>.+)$" }],
-  };
-
-  it("accepts relative paths with built-in variables and regex group names", () => {
-    expect(exportTemplateProblems("Sport/{title}/{series} - {episode}", named)).toEqual([]);
-  });
-
-  it("refuses paths that leave the export folder and unknown variables", () => {
-    expect(exportTemplateProblems("/etc/{title}", named)).toEqual([{ _tag: "AbsolutePath" }]);
-    expect(exportTemplateProblems("C:\\exports", named)).toEqual([{ _tag: "AbsolutePath" }]);
-    expect(exportTemplateProblems("Sport/../../{title}", named)).toEqual([
-      { _tag: "ParentFolder" },
-    ]);
-    expect(exportTemplateProblems("{nope}", emptyMatcher)).toEqual([
-      { _tag: "UnknownVariable", name: "nope" },
-    ]);
   });
 });
 

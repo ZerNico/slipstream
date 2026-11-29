@@ -84,6 +84,7 @@ describe("recording padding", () => {
       },
       padding: { beforeMinutes: 1, afterMinutes: 30 },
       retention: { _tag: "KeepAll" },
+      skipRepeats: true,
     });
     expect(rule.status).toBe(200);
     const ruleId = (rule.json as { id: string }).id;

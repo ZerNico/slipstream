@@ -138,7 +138,6 @@ const newRecording = (
   declinedBy: [],
   protected: false,
   labels: [],
-  exportStatus: "none",
   createdAt: DateTime.makeUnsafe(fields.now),
 });
 

@@ -48,10 +48,6 @@ export const RecordingProblem = Schema.TaggedUnion({
 }).annotate({ identifier: "RecordingProblem" });
 export type RecordingProblem = typeof RecordingProblem.Type;
 
-/** Export of a finished recording into the library path template. */
-export const ExportStatus = Schema.Literals(["none", "pending", "done", "failed"]);
-export type ExportStatus = typeof ExportStatus.Type;
-
 /**
  * A retained time range on a channel. The guide fields are a snapshot taken when it was
  * scheduled, so later guide changes never rename a recording; `start`/`end` are the programme
@@ -77,7 +73,6 @@ export const Recording = Schema.Struct({
   labels: Schema.Array(Schema.String),
   /** Set when someone moved the recording into a collection by hand. */
   pinnedCollectionId: Schema.optionalKey(CollectionId),
-  exportStatus: ExportStatus,
   createdAt: Instant,
   /**
    * Set on a repeat recorded because an earlier recording of the episode needs one (§3.7): the

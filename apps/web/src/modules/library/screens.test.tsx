@@ -107,14 +107,13 @@ const render = async (
 };
 
 describe("recording detail of a running recording", () => {
-  it("shows REC, the length so far and where it will be exported, and Watch opens the choice", async () => {
+  it("shows REC, the length so far and the file it will be saved as, and Watch opens the choice", async () => {
     const view = await render(<RecordingPage id={RecordingId.make("rennen-las-vegas")} />);
     await view.waitFor(() => expect(view.text()).toContain("Live F1: Rennen - GP Las Vegas"));
     await view.waitFor(() => expect(view.text()).toContain("so far"));
     expect(view.host.querySelector(".badge-live")?.textContent).toBe("Rec");
     expect(view.text()).toContain("When the recording ends, as");
-    expect(view.text()).toContain("/media/tv/Formel 1/2026/GP Las Vegas/Rennen.mkv");
-    expect(view.text()).not.toContain("Not exported");
+    expect(view.text()).toContain("Formel 1/2026/GP Las Vegas/Rennen.ts");
     await view.click(view.button("Watch"));
     await view.waitFor(() => expect(view.search()["choice"]).toBe("rennen-las-vegas"));
   });
@@ -130,7 +129,7 @@ describe("recording detail of a running recording", () => {
   it("says a failed recording failed, names no file, and offers Delete with an inline confirm", async () => {
     const view = await render(<RecordingPage id={RecordingId.make("tagesschau-failed")} />);
     await view.waitFor(() => expect(view.text()).toContain("Recording failed"));
-    expect(view.text()).not.toContain("Exported as");
+    expect(view.text()).not.toContain("Saved as");
     expect(view.button("Keep forever")).toBeUndefined();
     await view.click(view.button("Delete"));
     await view.waitFor(() => expect(view.text()).toContain("Delete this recording?"));

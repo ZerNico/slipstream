@@ -156,8 +156,6 @@ export const invites = table(
     expiresAt: millis(),
     usedAt: millis(),
     revokedAt: millis(),
-    /** The guest account that accepted it. */
-    acceptedBy: text().references(() => users.id, { onDelete: "set null" }),
   },
   (t) => [uniqueIndex("invites_token_hash_unique").on(t.tokenHash)],
 );
@@ -271,8 +269,6 @@ export const channels = table(
      * channel. Never deleted: recordings and captures cascade on the row.
      */
     removedAt: millis(),
-    /** The channel it was merged into, when a merge removed it. */
-    mergedInto: text(),
   },
   (t) => [index("channels_guide_idx").on(t.guideChannelId)],
 );
@@ -396,7 +392,6 @@ export const rules = table(
     paddingAfterMinutes: integer().notNull(),
     retention: json<Retention>().notNull(),
     collectionId: text().references(() => collections.id, { onDelete: "set null" }),
-    exportTemplate: text(),
     createdAt: millis().notNull(),
     /** "Only episodes you don't have yet" (recording model §3.6). */
     skipRepeats: flag().notNull().default(true),
@@ -437,7 +432,6 @@ export const recordings = table(
     ruleId: text().references(() => rules.id, { onDelete: "set null" }),
     protected: flag().notNull(),
     pinnedCollectionId: text().references(() => collections.id, { onDelete: "set null" }),
-    exportStatus: text().$type<"none" | "pending" | "done" | "failed">().notNull(),
     /** Set when someone stopped it early; the retained range ends here instead of at end + padding. */
     stoppedAt: millis(),
     createdAt: millis().notNull(),
@@ -619,11 +613,6 @@ export const recordingFiles = table("recording_files", {
   path: text().notNull(),
   bytes: integer().notNull(),
   createdAt: millis().notNull(),
-  /**
-   * Whether its runs' timestamps are moved by their `runShifts` (files from before that are
-   * moved once, in place).
-   */
-  retimed: flag().notNull().default(false),
 });
 
 /**

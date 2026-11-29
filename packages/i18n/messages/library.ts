@@ -149,7 +149,7 @@ export const library = defineArea({
     library_problem_failed: "Recording failed",
     library_problem_incomplete: "Recording incomplete",
     library_fact_recorded_by: "Recorded by",
-    library_fact_exported: "Exported as",
+    library_fact_exported: "Saved as",
     library_fact_will_record_by: "Will record by",
     library_starts: (p: { day: string; start: Date }, f: F) =>
       `Starts ${p.day} · ${f.time(p.start)}`,
@@ -396,7 +396,7 @@ export const library = defineArea({
     library_problem_failed: "Aufnahme fehlgeschlagen",
     library_problem_incomplete: "Aufnahme unvollständig",
     library_fact_recorded_by: "Aufgenommen von",
-    library_fact_exported: "Exportiert als",
+    library_fact_exported: "Gespeichert als",
     library_fact_will_record_by: "Nimmt auf über",
     library_starts: (p, f) => `Beginnt ${p.day} · ${f.time(p.start)}`,
     library_aired: (p, f) => `${p.day} · ${f.time(p.start)}–${f.time(p.end)}`,

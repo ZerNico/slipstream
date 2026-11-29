@@ -47,7 +47,6 @@ const recording = (id: string, channelId: ChannelId, title: string): Recording =
   ownerIds: [UserId.make("alex")],
   protected: false,
   labels: [],
-  exportStatus: "none",
   createdAt: DateTime.makeUnsafe("2026-11-20T00:00:00Z"),
 });
 

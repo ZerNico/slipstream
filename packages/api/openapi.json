@@ -11029,10 +11029,6 @@
             "type": "string",
             "minLength": 1
           },
-          "exportTemplate": {
-            "type": "string",
-            "maxLength": 512
-          },
           "createdAt": {
             "type": "string"
           },
@@ -11365,10 +11361,6 @@
             "type": "string",
             "minLength": 1
           },
-          "exportTemplate": {
-            "type": "string",
-            "maxLength": 512
-          },
           "skipRepeats": {
             "type": "boolean"
           }
@@ -11402,10 +11394,6 @@
           },
           "retention": {
             "$ref": "#/components/schemas/Retention"
-          },
-          "exportTemplate": {
-            "type": "string",
-            "maxLength": 512
           },
           "skipRepeats": {
             "type": "boolean"
@@ -11713,15 +11701,6 @@
             "type": "string",
             "minLength": 1
           },
-          "exportStatus": {
-            "type": "string",
-            "enum": [
-              "none",
-              "pending",
-              "done",
-              "failed"
-            ]
-          },
           "createdAt": {
             "type": "string"
           },
@@ -11806,7 +11785,6 @@
           "ownerIds",
           "protected",
           "labels",
-          "exportStatus",
           "createdAt",
           "group",
           "sizeBytes",

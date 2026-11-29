@@ -1,1 +1,0 @@
-ALTER TABLE `sources` ADD `secret_headers` text;

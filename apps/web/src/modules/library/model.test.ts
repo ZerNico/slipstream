@@ -140,14 +140,14 @@ describe("recording detail", () => {
     expect(primaryAction(byId("tagesschau-failed"))).toEqual({ kind: "none" });
   });
 
-  it("states the planned export path", () => {
-    expect(exportFact({ ...race, exportPath: "/media/tv/Formel 1/x.mkv" })).toEqual({
+  it("states the planned or written file", () => {
+    expect(exportFact({ ...race, exportPath: "Formel 1/x.ts" })).toEqual({
       kind: "planned",
-      path: "/media/tv/Formel 1/x.mkv",
+      path: "Formel 1/x.ts",
     });
-    expect(exportFact({ ...byId("weekend-1"), exportPath: "/a.mkv" }).kind).toBe("done");
-    expect(exportFact(byId("tagesschau-failed")).kind).toBe("nothingCaptured");
-    expect(exportFact(byId("weekend-1")).kind).toBe("off");
+    expect(exportFact({ ...byId("weekend-1"), exportPath: "a.ts" }).kind).toBe("done");
+    expect(exportFact(byId("tagesschau-failed")).kind).toBe("none");
+    expect(exportFact(byId("weekend-1")).kind).toBe("none");
   });
 });
 

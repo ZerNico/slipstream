@@ -106,7 +106,6 @@ const recordingColumns = (recording: Recording) => ({
   ruleId: recording.ruleId ?? null,
   protected: recording.protected,
   pinnedCollectionId: recording.pinnedCollectionId ?? null,
-  exportStatus: recording.exportStatus,
   replacesId: recording.replacesId ?? null,
   replacedById: recording.replacedById ?? null,
   hiddenAt: recording.hiddenAt === undefined ? null : epochMs(recording.hiddenAt),
@@ -182,12 +181,12 @@ const forRecorder = (stored: {
   readonly recording: Recording;
   readonly declinedBy: StoredRecording["declinedBy"];
   readonly ownersAddedBy: NonNullable<StoredRecording["ownersAddedBy"]>;
-  readonly filed: boolean;
+  readonly filePath: string | undefined;
 }): StoredRecording => ({
   ...stored.recording,
   declinedBy: stored.declinedBy,
   ownersAddedBy: stored.ownersAddedBy,
-  filed: stored.filed,
+  filed: stored.filePath !== undefined,
 });
 
 /**

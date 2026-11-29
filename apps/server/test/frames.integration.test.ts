@@ -118,7 +118,6 @@ const seedRecording = async (id: string, startMs: number, kind: "picture" | "bla
         state: "completed",
         problems: [],
         protected: false,
-        exportStatus: "none",
         createdAt: startMs,
       });
       yield* server.db.write

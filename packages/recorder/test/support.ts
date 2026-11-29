@@ -142,7 +142,6 @@ export const recording = (
   ownerIds: [alice],
   protected: false,
   labels: [],
-  exportStatus: "none",
   createdAt: at(-120),
   ...fields,
 });

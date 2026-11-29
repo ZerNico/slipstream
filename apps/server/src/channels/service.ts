@@ -138,18 +138,13 @@ const placeIn = (tx: Transaction, ids: ReadonlyArray<ChannelId>, start: number) 
  * Soft-removes channels inside a transaction: `removedAt` set, stream links dropped so the
  * streams return to their sources' pools. Recordings, captures, history and rules stay.
  */
-const softRemove = (
-  tx: Transaction,
-  ids: ReadonlyArray<string>,
-  now: number,
-  mergedInto: string | null,
-) =>
+const softRemove = (tx: Transaction, ids: ReadonlyArray<string>, now: number) =>
   Effect.gen(function* () {
     if (ids.length === 0) return;
     yield* tx.delete(channelStreams).where(inArray(channelStreams.channelId, [...ids]));
     yield* tx
       .update(channels)
-      .set({ removedAt: now, mergedInto })
+      .set({ removedAt: now })
       .where(inArray(channels.id, [...ids]));
   });
 
@@ -320,7 +315,7 @@ const makeChannels = Effect.gen(function* () {
         yield* recorder.stopAndSettle(RecordingId.make(id));
       }
       const now = yield* Clock.currentTimeMillis;
-      yield* write.transaction((tx) => softRemove(tx, ids, now, null)).pipe(Effect.orDie);
+      yield* write.transaction((tx) => softRemove(tx, ids, now)).pipe(Effect.orDie);
     });
 
   // Lineups from before numbers were unique: later duplicates move to the next free number.
@@ -357,7 +352,6 @@ const makeChannels = Effect.gen(function* () {
           favourite: input.favourite,
           hidden: input.hidden,
           removedAt: null,
-          mergedInto: null,
         };
         yield* write
           .transaction((tx) =>
@@ -469,8 +463,7 @@ const makeChannels = Effect.gen(function* () {
      * Merges channels into `keepId`: their streams join keep's fallback order after its own;
      * recordings, captures, episode history and every channel id in rules, collections and
      * profile access move to keep; keep becomes a favourite if any was and takes a guide
-     * channel, logo and number from them when it has none. The others are then removed with
-     * `mergedInto` set.
+     * channel, logo and number from them when it has none. The others are then removed.
      */
     merge: (actor: User, keepId: ChannelId, otherIds: ReadonlyArray<ChannelId>) =>
       Effect.gen(function* () {
@@ -562,7 +555,7 @@ const makeChannels = Effect.gen(function* () {
                     keep.logoUrl ?? others.find((row) => row.logoUrl !== null)?.logoUrl ?? null,
                 })
                 .where(eq(channels.id, keepId));
-              yield* softRemove(tx, moved, now, keepId);
+              yield* softRemove(tx, moved, now);
               if (keep.number === null) {
                 const number = others.find((row) => row.number !== null)?.number;
                 if (number !== undefined && number !== null) {

@@ -19,7 +19,7 @@ function Fact({ term, children }: { term: string; children: ReactNode }) {
 
 /**
  * A file path that may break after each separator and nowhere else unless it must
- * (`overflow-wrap: anywhere` covers a single overlong segment), so "/media/tv/Formel 1/…"
+ * (`overflow-wrap: anywhere` covers a single overlong segment), so "Formel 1/2026/…"
  * wraps at its folders instead of mid-word.
  */
 function BreakablePath({ path }: { path: string }) {
@@ -91,9 +91,7 @@ export function RecordingFacts({
         <Sk chars={13}>{entry ? keepWords(collection?.retention) : ""}</Sk>
       </Fact>
       {/* Only when there is a file to point to (or one coming). */}
-      {exported === undefined ||
-      exported.kind === "off" ||
-      exported.kind === "nothingCaptured" ? null : (
+      {exported === undefined || exported.kind === "none" ? null : (
         <Fact term={m.library_fact_exported()}>
           <span className="text-[13px]">
             <Sk chars={25}>

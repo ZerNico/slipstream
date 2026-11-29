@@ -219,7 +219,6 @@ const seedRecording = async (options: {
         problems: [],
         ruleId: options.ruleId ?? null,
         protected: false,
-        exportStatus: "none",
         createdAt: startMs,
         ...options.extra,
       });

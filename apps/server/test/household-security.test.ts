@@ -183,7 +183,6 @@ describe("the dev seed", () => {
           ruleId: null,
           protected: false,
           pinnedCollectionId: null,
-          exportStatus: "none",
           createdAt: now - 3_600_000,
         });
         yield* server.db.write
@@ -254,6 +253,7 @@ const rule = () => {
     },
     padding: { beforeMinutes: 0, afterMinutes: 0 },
     retention: { _tag: "KeepAll" },
+    skipRepeats: true,
   };
 };
 
@@ -629,20 +629,6 @@ describe("rule regexes", () => {
     });
     const saved = await admin.request("POST", "/api/rules", evil());
     expect(saved.status).toBe(422);
-  });
-
-  it("leaves the export path to admins and keeps it inside the export folder", async () => {
-    const outside = await admin.request("POST", "/api/rules", {
-      ...rule(),
-      exportTemplate: "../../etc/{title}",
-    });
-    expect(outside.json).toMatchObject({ problems: [{ path: "exportTemplate" }] });
-    const { browser } = await guest("exporter", { channelIds: [news.id], mayRecord: true });
-    const forGuest = await browser.request("POST", "/api/rules", {
-      ...rule(),
-      exportTemplate: "Sport/{title}",
-    });
-    expect(forGuest.status).toBe(403);
   });
 });
 
@@ -1061,7 +1047,6 @@ describe("record options", () => {
           ruleId: null,
           protected: false,
           pinnedCollectionId: null,
-          exportStatus: "none",
           stoppedAt: now - 1000,
           createdAt: startMs(airing),
         });
@@ -1093,6 +1078,7 @@ const titleRule = (name: string, programme: Programme) => ({
   },
   padding: { beforeMinutes: 0, afterMinutes: 0 },
   retention: { _tag: "KeepAll" },
+  skipRepeats: true,
 });
 
 const removals = (stream: ReturnType<typeof listen>, recordingId: string) =>

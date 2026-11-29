@@ -151,7 +151,6 @@ const makeGuests = Effect.gen(function* () {
       expiresAt: lifetime === undefined ? null : now + lifetime,
       usedAt: null,
       revokedAt: null,
-      acceptedBy: null,
     };
     yield* write.insert(invites).values(row).pipe(Effect.orDie);
     yield* Effect.logInfo("Guest invite created").pipe(Effect.annotateLogs({ invite: row.id }));
@@ -278,7 +277,6 @@ const makeGuests = Effect.gen(function* () {
             .returning({ id: invites.id });
           if (claimed.length === 0) return "used" as const;
           yield* tx.insert(users).values(guest);
-          yield* tx.update(invites).set({ acceptedBy: guest.id }).where(eq(invites.id, row.id));
           return "created" as const;
         }),
       )

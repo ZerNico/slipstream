@@ -15,7 +15,6 @@ export const toRule = (row: typeof rules.$inferSelect): Rule => ({
   padding: { beforeMinutes: row.paddingBeforeMinutes, afterMinutes: row.paddingAfterMinutes },
   retention: row.retention,
   ...(row.collectionId === null ? {} : { collectionId: CollectionId.make(row.collectionId) }),
-  ...(row.exportTemplate === null ? {} : { exportTemplate: row.exportTemplate }),
   createdAt: toInstant(row.createdAt),
   skipRepeats: row.skipRepeats,
   offerDeclined: row.offerDeclined,

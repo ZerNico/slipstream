@@ -169,7 +169,6 @@ const seed = (now: number) =>
       state: "scheduled",
       problems: [],
       protected: false,
-      exportStatus: "none",
       createdAt: 0,
       hiddenAt: now - HOUR,
       hiddenReason: "deleted",

@@ -39,7 +39,6 @@ import {
   type CollectionOffer,
   collectionOffer,
   defaultLayout,
-  exportTemplateProblems,
   groupRecording,
   type GroupSubject,
   hasWhatConditions,
@@ -63,7 +62,6 @@ import { Db, type Transaction } from "../db/client.ts";
 import { collections, episodeHistory, recordingOwners, recordings, rules } from "../db/schema.ts";
 import { EventBus } from "../events.ts";
 import { Guide } from "../guide/service.ts";
-import { requireAdmin } from "../auth/service.ts";
 import { loadViewer, requireMayRecord, seesChannel } from "../household/viewer.ts";
 import { newId } from "../ids.ts";
 import { Planning, PLANNING_HORIZON_MILLIS } from "../planning/service.ts";
@@ -79,10 +77,10 @@ import { toRule } from "./store.ts";
 
 /**
  * Editor checks for a rule: its matcher (including regexes that could backtrack without end,
- * which never get to run) and its export path template.
+ * which never get to run).
  */
-export const ruleProblems = (input: typeof RuleInput.Type): Array<InputProblem> => [
-  ...matcherProblems(input.matcher).map((problem): InputProblem => {
+export const ruleProblems = (input: typeof RuleInput.Type): Array<InputProblem> =>
+  matcherProblems(input.matcher).map((problem): InputProblem => {
     switch (problem._tag) {
       case "MatchesEverything":
         return { path: "matcher", code: "matchesEverything" };
@@ -93,19 +91,7 @@ export const ruleProblems = (input: typeof RuleInput.Type): Array<InputProblem> 
       case "InvertedDuration":
         return { path: "matcher.maxDurationMinutes", code: "invertedDuration" };
     }
-  }),
-  ...(input.exportTemplate === undefined
-    ? []
-    : exportTemplateProblems(input.exportTemplate, input.matcher).map((problem): InputProblem => ({
-        path: "exportTemplate",
-        code:
-          problem._tag === "AbsolutePath"
-            ? "absolutePath"
-            : problem._tag === "ParentFolder"
-              ? "parentFolder"
-              : "unknownVariable",
-      }))),
-];
+  });
 
 /** Orders previews by programme start. */
 const byStart = (
@@ -122,7 +108,6 @@ const ruleColumns = (rule: Rule) => ({
   paddingAfterMinutes: rule.padding.afterMinutes,
   retention: rule.retention,
   collectionId: rule.collectionId ?? null,
-  exportTemplate: rule.exportTemplate ?? null,
   skipRepeats: rule.skipRepeats,
   offerDeclined: rule.offerDeclined,
 });
@@ -171,14 +156,10 @@ const makeRules = Effect.gen(function* () {
    * Whether the actor may save this rule: they may record, and a restricted profile keeps it on
    * its own channels and collections.
    */
-  const allowed = (actor: User, input: typeof RuleInput.Type, previous?: Rule) =>
+  const allowed = (actor: User, input: typeof RuleInput.Type) =>
     Effect.gen(function* () {
       const viewer = yield* loadViewer(read, actor);
       yield* requireMayRecord(viewer);
-      // Where exports land on the server's disk is the admin's call; others keep what is there.
-      if (input.exportTemplate !== undefined && input.exportTemplate !== previous?.exportTemplate) {
-        yield* requireAdmin(actor);
-      }
       if (
         !canSeeRule(viewer.access, {
           channelIds: input.matcher.channels,
@@ -295,16 +276,15 @@ const makeRules = Effect.gen(function* () {
     Effect.gen(function* () {
       // A bad draft (an unsafe regex above all) is refused before anything matches it. Previews
       // then obey the same access as saving: no recording rights, no preview, and a restricted
-      // profile sees only matches on its own channels. The export path plays no part here.
+      // profile sees only matches on its own channels.
       yield* check(input);
-      const { exportTemplate: _exportTemplate, ...matching } = input;
-      const viewer = yield* allowed(actor, matching);
+      const viewer = yield* allowed(actor, input);
       const now = yield* Clock.currentTimeMillis;
       const end =
         until === undefined ? now + PLANNING_HORIZON_MILLIS : DateTime.toEpochMillis(until);
       if (end <= now) return { matches: [] } satisfies RulePreview;
       const draft: Rule = {
-        ...matching,
+        ...input,
         enabled: true,
         id: RuleId.make("preview"),
         ownerId: actor.id,
@@ -613,7 +593,7 @@ const makeRules = Effect.gen(function* () {
           ...(target === undefined ? {} : { collectionId: target }),
         };
         yield* check(next);
-        yield* allowed(actor, next, current);
+        yield* allowed(actor, next);
         yield* save(actor, next, current);
         yield* replan;
         return next;

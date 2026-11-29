@@ -412,6 +412,7 @@ const weatherRule = () => ({
   },
   padding: { beforeMinutes: 1, afterMinutes: 2 },
   retention: { _tag: "KeepNewest", count: 3 },
+  skipRepeats: true,
 });
 
 describe("rules and recordings", () => {

@@ -69,7 +69,6 @@ describe("series recording drafts", () => {
     const rule = {
       ...f1,
       matcher: { ...f1.matcher, categories: ["Sport"], minDurationMinutes: 30 },
-      exportTemplate: "{collection}/{title}",
     };
     const draft = { ...draftFromRule(rule), name: "Renamed" };
     expect(draft.conditions.at(-1)).toMatchObject({ kind: "Category", values: ["Sport"] });
@@ -77,7 +76,6 @@ describe("series recording drafts", () => {
     expect(input.name).toBe("Renamed");
     expect(input.matcher.categories).toEqual(["Sport"]);
     expect(input.matcher.minDurationMinutes).toBe(30);
-    expect(input.exportTemplate).toBe("{collection}/{title}");
   });
 
   it("drops empty conditions and trims words", () => {

@@ -409,7 +409,6 @@ const recording = (id: string, day: number, fields: Partial<Recording> = {}): Re
   ownerIds: [UserId.make("u1")],
   protected: false,
   labels: [],
-  exportStatus: "none",
   createdAt: at(day),
   ...fields,
 });

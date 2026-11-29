@@ -88,6 +88,7 @@ import {
   loadRecording,
   loadRecordings,
   loadRuleCollections,
+  recordingFilePath,
   recordingSizes,
   retainedRange,
   type StoredRecording,
@@ -303,6 +304,12 @@ const makeRecordings = Effect.gen(function* () {
       recording.replacesId === undefined
         ? rerunState(recording, context.chains.get(recording.id) ?? [], [], context.now)
         : undefined;
+    // Its file once written; before it ends, the file it is planned to become.
+    const file =
+      stored.filePath ??
+      (recording.state === "scheduled" || recording.state === "recording"
+        ? recordingFilePath(grouping.path)
+        : undefined);
     return {
       ...recording,
       group: grouping.path,
@@ -313,6 +320,7 @@ const makeRecordings = Effect.gen(function* () {
       watched: progress.watched,
       positionMillis: progress.positionMillis,
       artwork: recordingArtwork(stored, context.artworkOrder),
+      ...(file === undefined ? {} : { exportPath: file }),
       ...(replaces === undefined ? {} : { replaces }),
       ...(rerun === undefined ? {} : { rerun }),
     } satisfies RecordingEntry;

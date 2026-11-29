@@ -23,39 +23,25 @@ import {
   isRecorded,
   needsRepeat,
   overlaps,
-  type PathLabels,
   RecordingId,
   rerunState,
   type Retention,
 } from "@slipstream/domain";
+import { pathLabels } from "@slipstream/i18n";
 import { type MockData, mockTimeZone, toEntry } from "./fixtures.ts";
 import { type MockContext, notFound, now } from "./context.ts";
 import { accessOf } from "./household.ts";
 import { currentPlan, listed, originalOf, planningContext, withRerun } from "./series.ts";
 
-/** English path words for export paths, the way the server renders them for the library folder. */
-const exportLabels: PathLabels = {
-  other: "Other",
-  films: "Films",
-  season: (season) => `Season ${season}`,
-  episode: (episode, subtitle) =>
-    subtitle === undefined ? `Episode ${episode}` : `Episode ${episode} - ${subtitle}`,
-  month: (year, month) => `${year}-${String(month).padStart(2, "0")}`,
-  airing: (start) => DateTime.formatIso(start).slice(0, 16).replace("T", " "),
-  film: (title, year) => (year === undefined ? title : `${title} (${year})`),
-};
-
-/** The library folder the mock exports to (Settings › Storage, `{library}`). */
-const libraryRoot = "/media/tv";
-
 /**
- * Adds the absolute export path the server reports: where a finished recording was exported,
- * or where a scheduled or running one will be. Nothing for a failed one.
+ * Adds the file path the server reports, relative to the recordings directory: where a finished
+ * recording's file was written (the mock writes every one at once), or where a scheduled or
+ * running one's will be. Nothing for a failed or cancelled one.
  */
 const withExportPath = (entry: RecordingEntry): RecordingEntry =>
   entry.state === "failed" || entry.state === "cancelled"
     ? entry
-    : { ...entry, exportPath: `${libraryRoot}/${exportPath(entry.group, exportLabels, "mkv")}` };
+    : { ...entry, exportPath: exportPath(entry.group, pathLabels(), "ts") };
 
 /** How long a replaced original may come back ("Keep the original"), like the server's. */
 const keepOriginalMillis = 7 * DAY;
@@ -231,7 +217,6 @@ export const recordingsGroup = (ctx: MockContext) => {
               ownerIds: [user.id],
               protected: false,
               labels: [],
-              exportStatus: "none",
               createdAt: now(),
             },
             data,

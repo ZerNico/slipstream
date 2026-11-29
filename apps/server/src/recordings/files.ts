@@ -13,15 +13,13 @@
  * A file that joins several capture runs (a reconnect, a server restart) would jump back in time
  * at each one, since every run starts its media time near zero. Each run after the first is
  * moved to continue the one before it (`timestamps.ts`), by an amount stored per run
- * (`run_shifts`) so that a segment has the same bytes in every file that holds it. Files written
- * before that are moved once, in place.
+ * (`run_shifts`) so that a segment has the same bytes in every file that holds it.
  */
 import { mkdir, open, readdir, readFile, rename, rm, rmdir, stat } from "node:fs/promises";
 import { dirname, join, sep } from "node:path";
 import { and, asc, eq, inArray, notInArray } from "drizzle-orm";
 import { Clock, Duration, Effect, Layer, Schedule } from "effect";
-import { exportPath, isAnchor, isHidden } from "@slipstream/domain";
-import { pathLabels } from "@slipstream/i18n";
+import { isAnchor, isHidden } from "@slipstream/domain";
 import { overlapping } from "../captures/segments.ts";
 import { ServerConfig } from "../config.ts";
 import { Db } from "../db/client.ts";
@@ -35,13 +33,11 @@ import {
 } from "../db/schema.ts";
 import { inside, type SegmentBytes } from "../hls/segment-input.ts";
 import { Recordings } from "./service.ts";
-import { loadRecordings, retainedRange } from "./store.ts";
+import { loadRecordings, recordingFilePath, retainedRange } from "./store.ts";
 import { firstTimestamp, shiftTimestamps, TICKS_PER_MS, wrap } from "./timestamps.ts";
 
 /** How often the writer looks for finished recordings without a file, and for orphans. */
 const FILE_INTERVAL = Duration.minutes(1);
-/** The extension of a recording's file: MPEG-TS, as the segments are. */
-const EXTENSION = "ts";
 
 /** One segment as it goes into a recording's file. */
 interface Part {
@@ -50,7 +46,7 @@ interface Part {
   readonly runId: string;
   readonly startMs: number;
   readonly bytes: SegmentBytes;
-  /** Its bytes are a slice of a file whose runs are moved already (`retimed`). */
+  /** Its bytes are a slice of another recording's file, whose runs are moved already. */
   readonly moved: boolean;
 }
 
@@ -81,8 +77,6 @@ const readPart = async (part: Part): Promise<Buffer> => {
 
 /** The file a recording's file is written as until it is indexed. */
 const partialOf = (target: string) => `${target}.part`;
-/** The file an older recording file is rewritten as, with its runs moved, until it is marked. */
-const retimingOf = (target: string) => `${target}.retime`;
 
 /**
  * How far each run in `parts` moves: as stored (`known`), else so that it continues the part
@@ -111,10 +105,6 @@ const planShifts = async (parts: ReadonlyArray<Part>, known: Shifts): Promise<Sh
   }
   return shifts;
 };
-
-/** Whether writing `parts` with `shifts` changes any of their bytes. */
-const movesAny = (parts: ReadonlyArray<Part>, shifts: Shifts): boolean =>
-  parts.some((part) => !part.moved && (shifts.get(part.runId) ?? 0) !== 0);
 
 /**
  * Writes `parts` one after the other into `into`, each moved by its run's shift, with their
@@ -152,7 +142,7 @@ const writeParts = async (
   return placed;
 };
 
-/** Every `.part` and `.retime` file under `root`. */
+/** Every `.part` file under `root`. */
 const partialFiles = async (root: string): Promise<Array<string>> => {
   const found: Array<string> = [];
   const walk = async (directory: string): Promise<void> => {
@@ -160,7 +150,7 @@ const partialFiles = async (root: string): Promise<Array<string>> => {
     for (const entry of entries) {
       const path = join(directory, entry.name);
       if (entry.isDirectory()) await walk(path);
-      else if (entry.name.endsWith(".part") || entry.name.endsWith(".retime")) found.push(path);
+      else if (entry.name.endsWith(".part")) found.push(path);
     }
   };
   await walk(root);
@@ -214,7 +204,6 @@ const makeWriter = Effect.gen(function* () {
         evicted: segments.evicted,
         directory: captures.directory,
         filedPath: recordingFiles.path,
-        retimed: recordingFiles.retimed,
         offset: recordingFileSegments.offset,
         bytes: recordingFileSegments.bytes,
       })
@@ -251,7 +240,7 @@ const makeWriter = Effect.gen(function* () {
               {
                 ...of,
                 bytes: { file, slice: { offset: row.offset, bytes: row.bytes } },
-                moved: row.retimed === true,
+                moved: true,
               },
             ];
           }),
@@ -306,9 +295,7 @@ const makeWriter = Effect.gen(function* () {
           .from(recordingFiles)
           .pipe(Effect.orDie)).map((row) => row.path),
       );
-      const path = yield* Effect.promise(() =>
-        freePath(root, exportPath(group, pathLabels(), EXTENSION), taken),
-      );
+      const path = yield* Effect.promise(() => freePath(root, recordingFilePath(group), taken));
       const target = join(root, path);
       const { shifts, fresh } = yield* shiftsFor(parts);
       const placed = yield* Effect.tryPromise(() => writeParts(partialOf(target), parts, shifts));
@@ -329,7 +316,6 @@ const makeWriter = Effect.gen(function* () {
               path,
               bytes: total,
               createdAt: now,
-              retimed: true,
             });
             for (const part of placed) {
               yield* tx
@@ -389,90 +375,12 @@ const makeWriter = Effect.gen(function* () {
   });
 
   /**
-   * Moves the runs of a file written before files were retimed, once: rewritten next to it with
-   * its runs moved, marked, then renamed over it. Byte ranges stay where they were.
-   */
-  const retimeOne = (file: { readonly recordingId: string; readonly path: string }) =>
-    Effect.gen(function* () {
-      const target = inside(root, file.path);
-      if (target === undefined) return;
-      const rows = yield* read
-        .select({
-          captureId: recordingFileSegments.captureId,
-          sequence: recordingFileSegments.sequence,
-          offset: recordingFileSegments.offset,
-          bytes: recordingFileSegments.bytes,
-          runId: segments.runId,
-          startMs: segments.startMs,
-        })
-        .from(recordingFileSegments)
-        .innerJoin(
-          segments,
-          and(
-            eq(segments.captureId, recordingFileSegments.captureId),
-            eq(segments.sequence, recordingFileSegments.sequence),
-          ),
-        )
-        .where(eq(recordingFileSegments.recordingId, file.recordingId))
-        .orderBy(asc(recordingFileSegments.offset))
-        .pipe(Effect.orDie);
-      const parts = rows.map((row): Part => ({
-        captureId: row.captureId,
-        sequence: row.sequence,
-        runId: row.runId,
-        startMs: row.startMs,
-        bytes: { file: target, slice: { offset: row.offset, bytes: row.bytes } },
-        moved: false,
-      }));
-      const { shifts, fresh } = yield* shiftsFor(parts);
-      const rewrite = movesAny(parts, shifts);
-      if (rewrite) yield* Effect.tryPromise(() => writeParts(retimingOf(target), parts, shifts));
-      yield* write
-        .transaction((tx) =>
-          Effect.gen(function* () {
-            yield* storeShifts(tx, fresh);
-            yield* tx
-              .update(recordingFiles)
-              .set({ retimed: true })
-              .where(eq(recordingFiles.recordingId, file.recordingId));
-          }),
-        )
-        .pipe(Effect.orDie);
-      // Marked first: a stop in between leaves a complete rewrite `repair` renames.
-      if (rewrite) {
-        yield* Effect.tryPromise(() => rename(retimingOf(target), target));
-        yield* Effect.logInfo("Moved the timestamps of a recording's file").pipe(
-          Effect.annotateLogs({ recording: file.recordingId, path: file.path }),
-        );
-      }
-    }).pipe(
-      Effect.catchCause((cause) =>
-        Effect.logWarning(
-          "Could not move a recording file's timestamps; trying again later",
-          cause,
-        ).pipe(Effect.annotateLogs({ recording: file.recordingId })),
-      ),
-    );
-
-  /** Files from before files were retimed get their runs moved. */
-  const retimeOlder = Effect.gen(function* () {
-    const older = yield* read
-      .select({ recordingId: recordingFiles.recordingId, path: recordingFiles.path })
-      .from(recordingFiles)
-      .where(eq(recordingFiles.retimed, false))
-      .orderBy(asc(recordingFiles.createdAt))
-      .pipe(Effect.orDie);
-    for (const file of older) yield* retimeOne(file);
-  });
-
-  /**
    * After a stop in the middle of writing: an indexed file still under its partial name gets its
-   * name, a rewrite that was marked done replaces its file, and partial files nothing indexed or
-   * marked (a write that never finished) are deleted.
+   * name, and partial files nothing indexed (a write that never finished) are deleted.
    */
   const repair = Effect.gen(function* () {
     const rows = yield* read
-      .select({ path: recordingFiles.path, retimed: recordingFiles.retimed })
+      .select({ path: recordingFiles.path })
       .from(recordingFiles)
       .pipe(Effect.orDie);
     const finished = new Set(
@@ -481,10 +389,6 @@ const makeWriter = Effect.gen(function* () {
         return file === undefined ? [] : [partialOf(file)];
       }),
     );
-    for (const row of rows) {
-      const file = inside(root, row.path);
-      if (file !== undefined && row.retimed) finished.add(retimingOf(file));
-    }
     yield* Effect.promise(async () => {
       for (const partial of await partialFiles(root)) {
         if (finished.has(partial))
@@ -502,10 +406,10 @@ const makeWriter = Effect.gen(function* () {
     );
     for (const stored of finished) {
       // Deleted ones go soon; they keep playing from the cache until then.
-      if (stored.filed || isAnchor(stored.recording) || isHidden(stored.recording)) continue;
+      if (stored.filePath !== undefined || isAnchor(stored.recording) || isHidden(stored.recording))
+        continue;
       yield* fileOne(stored);
     }
-    yield* retimeOlder;
     yield* removeOrphans;
   });
 
@@ -519,8 +423,8 @@ export const writeRecordingFiles = Effect.flatMap(makeWriter, (writer) =>
 
 /**
  * Writes the files of finished recordings, and deletes those of deleted ones, in the background
- * for the server's lifetime: once at start (after finishing what a stop interrupted; recordings
- * from before files existed get theirs), then every minute.
+ * for the server's lifetime: once at start (after finishing what a stop interrupted), then
+ * every minute.
  */
 export const RecordingFileWriter = Layer.effectDiscard(
   Effect.gen(function* () {

@@ -466,7 +466,6 @@ export const makeMockData = (now: number): MockData => {
         ownerIds: [alex.id],
         protected: false,
         labels: [],
-        exportStatus: "none",
         createdAt: instant(DateTime.toEpochMillis(programme.start) - 24 * HOUR),
         ...fields,
       },

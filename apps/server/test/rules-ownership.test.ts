@@ -115,6 +115,7 @@ const ruleFor = async (browser: Browser, programme: Programme, name = programme.
     },
     padding: { beforeMinutes: 0, afterMinutes: 0 },
     retention: { _tag: "KeepAll" },
+    skipRepeats: true,
   });
   expect(created.status).toBe(200);
   return created.json as Rule;

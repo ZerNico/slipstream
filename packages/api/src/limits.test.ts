@@ -7,12 +7,7 @@ import { GuestInviteInput } from "./groups/guests.ts";
 import { PinCheck, ProfileInput, ProfileSwitch, ProfileUpdate } from "./groups/profiles.ts";
 import { RecordingUpdate } from "./groups/recordings.ts";
 import { RuleInput, RulePreviewRequest, RuleUpdate } from "./groups/rules.ts";
-import {
-  exportTemplateMaxLength,
-  ruleNameMaxLength,
-  titlePatternMaxLength,
-  titleValueMaxLength,
-} from "@slipstream/domain";
+import { ruleNameMaxLength, titlePatternMaxLength, titleValueMaxLength } from "@slipstream/domain";
 
 /** Whether `schema` decodes `value`. */
 const accepts = <A, I>(schema: Schema.Codec<A, I>, value: unknown) =>
@@ -106,11 +101,7 @@ describe("input limits", () => {
       );
     });
 
-    it("caps the export path template and previews obey the same limits", () => {
-      assert.isTrue(accepts(RuleInput, rule({ exportTemplate: long(exportTemplateMaxLength) })));
-      assert.isFalse(
-        accepts(RuleInput, rule({ exportTemplate: long(exportTemplateMaxLength + 1) })),
-      );
+    it("previews obey the same limits", () => {
       assert.isFalse(
         accepts(RulePreviewRequest, { rule: rule({ name: long(ruleNameMaxLength + 1) }) }),
       );

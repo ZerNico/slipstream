@@ -30,7 +30,6 @@ const entryFor = (data: MockData, programme: Programme, rule: Rule, at: number):
       ownerIds: [rule.ownerId],
       protected: false,
       labels: [],
-      exportStatus: "none",
       createdAt: now(),
     },
     data,

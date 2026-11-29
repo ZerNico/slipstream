@@ -1,9 +1,9 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "12d291f3-54d1-448b-a68d-fae2f7412d76",
+  "id": "c985360f-9b55-42f2-aa77-5ad709c833f4",
   "prevIds": [
-    "4af89624-bbe1-44d7-8a4b-200a2a9280fd"
+    "c0b9e13e-d12e-4bfe-9308-cda82325ad7a"
   ],
   "ddl": [
     {
@@ -23,6 +23,10 @@
       "entityType": "tables"
     },
     {
+      "name": "channels_apart",
+      "entityType": "tables"
+    },
+    {
       "name": "collections",
       "entityType": "tables"
     },
@@ -35,11 +39,19 @@
       "entityType": "tables"
     },
     {
+      "name": "episode_history",
+      "entityType": "tables"
+    },
+    {
       "name": "guide_channels",
       "entityType": "tables"
     },
     {
       "name": "invites",
+      "entityType": "tables"
+    },
+    {
+      "name": "online_artwork",
       "entityType": "tables"
     },
     {
@@ -52,6 +64,14 @@
     },
     {
       "name": "recording_declines",
+      "entityType": "tables"
+    },
+    {
+      "name": "recording_file_segments",
+      "entityType": "tables"
+    },
+    {
+      "name": "recording_files",
       "entityType": "tables"
     },
     {
@@ -68,6 +88,10 @@
     },
     {
       "name": "rules",
+      "entityType": "tables"
+    },
+    {
+      "name": "run_shifts",
       "entityType": "tables"
     },
     {
@@ -375,6 +399,46 @@
       "entityType": "columns"
     },
     {
+      "table": "channels",
+      "name": "removed_at",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "channels_apart",
+      "name": "channel_a",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "channels_apart",
+      "name": "channel_b",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "channels_apart",
+      "name": "created_at",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
       "table": "collections",
       "name": "id",
       "type": "text",
@@ -437,6 +501,16 @@
     {
       "table": "collections",
       "name": "retention",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "collections",
+      "name": "rule_id",
       "type": "text",
       "notNull": false,
       "autoincrement": false,
@@ -625,6 +699,136 @@
       "entityType": "columns"
     },
     {
+      "table": "episode_history",
+      "name": "id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "episode_history",
+      "name": "user_id",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "episode_history",
+      "name": "rule_id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "episode_history",
+      "name": "show_key",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "episode_history",
+      "name": "season",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "episode_history",
+      "name": "episode",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "episode_history",
+      "name": "subtitle_key",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "episode_history",
+      "name": "film_year",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "episode_history",
+      "name": "class",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "episode_history",
+      "name": "aired_at",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "episode_history",
+      "name": "channel_id",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "episode_history",
+      "name": "title",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "episode_history",
+      "name": "created_at",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
       "table": "guide_channels",
       "name": "source_id",
       "type": "text",
@@ -765,10 +969,30 @@
       "entityType": "columns"
     },
     {
-      "table": "invites",
-      "name": "accepted_by",
+      "table": "online_artwork",
+      "name": "title_key",
       "type": "text",
       "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "online_artwork",
+      "name": "image_url",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "online_artwork",
+      "name": "looked_up_at",
+      "type": "integer",
+      "notNull": true,
       "autoincrement": false,
       "default": null,
       "generated": null,
@@ -985,6 +1209,16 @@
       "entityType": "columns"
     },
     {
+      "table": "programmes",
+      "name": "online_image_url",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
       "table": "recording_declines",
       "name": "recording_id",
       "type": "text",
@@ -1007,6 +1241,96 @@
     {
       "table": "recording_declines",
       "name": "declined_at",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "recording_file_segments",
+      "name": "recording_id",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "recording_file_segments",
+      "name": "capture_id",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "recording_file_segments",
+      "name": "sequence",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "recording_file_segments",
+      "name": "offset",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "recording_file_segments",
+      "name": "bytes",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "recording_files",
+      "name": "recording_id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "recording_files",
+      "name": "path",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "recording_files",
+      "name": "bytes",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "recording_files",
+      "name": "created_at",
       "type": "integer",
       "notNull": true,
       "autoincrement": false,
@@ -1059,6 +1383,16 @@
       "name": "added_at",
       "type": "integer",
       "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "recording_owners",
+      "name": "added_by_rule_id",
+      "type": "text",
+      "notNull": false,
       "autoincrement": false,
       "default": null,
       "generated": null,
@@ -1206,6 +1540,16 @@
     },
     {
       "table": "recordings",
+      "name": "online_image_url",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "recordings",
       "name": "padding_before_minutes",
       "type": "integer",
       "notNull": true,
@@ -1286,16 +1630,6 @@
     },
     {
       "table": "recordings",
-      "name": "export_status",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "recordings",
       "name": "stopped_at",
       "type": "integer",
       "notNull": false,
@@ -1327,6 +1661,76 @@
     {
       "table": "recordings",
       "name": "frame_failures",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "0",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "recordings",
+      "name": "replaces_id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "recordings",
+      "name": "replaced_by_id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "recordings",
+      "name": "hidden_at",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "recordings",
+      "name": "hidden_reason",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "recordings",
+      "name": "rerun_outcome",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "recordings",
+      "name": "rerun_until",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "recordings",
+      "name": "rerun_attempts",
       "type": "integer",
       "notNull": true,
       "autoincrement": false,
@@ -1426,7 +1830,37 @@
     },
     {
       "table": "rules",
-      "name": "export_template",
+      "name": "created_at",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "rules",
+      "name": "skip_repeats",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "true",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "rules",
+      "name": "offer_declined",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "false",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "run_shifts",
+      "name": "run_id",
       "type": "text",
       "notNull": false,
       "autoincrement": false,
@@ -1435,8 +1869,8 @@
       "entityType": "columns"
     },
     {
-      "table": "rules",
-      "name": "created_at",
+      "table": "run_shifts",
+      "name": "ticks",
       "type": "integer",
       "notNull": true,
       "autoincrement": false,
@@ -1511,6 +1945,16 @@
       "notNull": true,
       "autoincrement": false,
       "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "segments",
+      "name": "evicted",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "false",
       "generated": null,
       "entityType": "columns"
     },
@@ -1696,9 +2140,49 @@
     },
     {
       "table": "source_streams",
+      "name": "user_agent",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "source_streams",
+      "name": "referrer",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "source_streams",
       "name": "last_seen_at",
       "type": "integer",
       "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "source_streams",
+      "name": "first_seen_at",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "0",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "source_streams",
+      "name": "ignored_at",
+      "type": "integer",
+      "notNull": false,
       "autoincrement": false,
       "default": null,
       "generated": null,
@@ -1831,6 +2315,26 @@
       "notNull": false,
       "autoincrement": false,
       "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "sources",
+      "name": "reviewed_at",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "sources",
+      "name": "auto_add_new",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "false",
       "generated": null,
       "entityType": "columns"
     },
@@ -2037,6 +2541,20 @@
       "entityType": "indexes"
     },
     {
+      "table": "collections",
+      "name": "collections_rule_unique",
+      "columns": [
+        {
+          "value": "rule_id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": true,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
       "table": "device_codes",
       "name": "device_codes_user_code_unique",
       "columns": [
@@ -2056,6 +2574,38 @@
       "columns": [
         {
           "value": "user_id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
+      "table": "episode_history",
+      "name": "episode_history_user_show_idx",
+      "columns": [
+        {
+          "value": "user_id",
+          "isExpression": false
+        },
+        {
+          "value": "show_key",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
+      "table": "episode_history",
+      "name": "episode_history_rule_idx",
+      "columns": [
+        {
+          "value": "rule_id",
           "isExpression": false
         }
       ],
@@ -2148,6 +2698,24 @@
       "columns": [
         {
           "value": "end",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
+      "table": "recording_file_segments",
+      "name": "recording_file_segments_segment_idx",
+      "columns": [
+        {
+          "value": "capture_id",
+          "isExpression": false
+        },
+        {
+          "value": "sequence",
           "isExpression": false
         }
       ],
@@ -2397,6 +2965,51 @@
       "entityType": "fks"
     },
     {
+      "table": "channels_apart",
+      "name": "fk_channels_apart_channel_a_channels_id_fk",
+      "columns": [
+        "channel_a"
+      ],
+      "tableTo": "channels",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
+      "table": "channels_apart",
+      "name": "fk_channels_apart_channel_b_channels_id_fk",
+      "columns": [
+        "channel_b"
+      ],
+      "tableTo": "channels",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
+      "table": "collections",
+      "name": "fk_collections_rule_id_rules_id_fk",
+      "columns": [
+        "rule_id"
+      ],
+      "tableTo": "rules",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "RESTRICT",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
       "table": "device_codes",
       "name": "fk_device_codes_user_id_users_id_fk",
       "columns": [
@@ -2427,6 +3040,36 @@
       "entityType": "fks"
     },
     {
+      "table": "episode_history",
+      "name": "fk_episode_history_user_id_users_id_fk",
+      "columns": [
+        "user_id"
+      ],
+      "tableTo": "users",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
+      "table": "episode_history",
+      "name": "fk_episode_history_rule_id_rules_id_fk",
+      "columns": [
+        "rule_id"
+      ],
+      "tableTo": "rules",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "SET NULL",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
       "table": "guide_channels",
       "name": "fk_guide_channels_source_id_sources_id_fk",
       "columns": [
@@ -2453,21 +3096,6 @@
       ],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
-      "table": "invites",
-      "name": "fk_invites_accepted_by_users_id_fk",
-      "columns": [
-        "accepted_by"
-      ],
-      "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
-      "onUpdate": "NO ACTION",
-      "onDelete": "SET NULL",
       "nameExplicit": false,
       "entityType": "fks"
     },
@@ -2577,6 +3205,21 @@
       "entityType": "fks"
     },
     {
+      "table": "recording_owners",
+      "name": "fk_recording_owners_added_by_rule_id_rules_id_fk",
+      "columns": [
+        "added_by_rule_id"
+      ],
+      "tableTo": "rules",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "SET NULL",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
       "table": "recordings",
       "name": "fk_recordings_channel_id_channels_id_fk",
       "columns": [
@@ -2613,6 +3256,36 @@
         "pinned_collection_id"
       ],
       "tableTo": "collections",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "SET NULL",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
+      "table": "recordings",
+      "name": "fk_recordings_replaces_id_recordings_id_fk",
+      "columns": [
+        "replaces_id"
+      ],
+      "tableTo": "recordings",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "SET NULL",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
+      "table": "recordings",
+      "name": "fk_recordings_replaced_by_id_recordings_id_fk",
+      "columns": [
+        "replaced_by_id"
+      ],
+      "tableTo": "recordings",
       "columnsTo": [
         "id"
       ],
@@ -2712,6 +3385,16 @@
       "entityType": "fks"
     },
     {
+      "table": "channels_apart",
+      "name": "channels_apart_pk",
+      "columns": [
+        "channel_a",
+        "channel_b"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
       "table": "guide_channels",
       "name": "guide_channels_pk",
       "columns": [
@@ -2738,6 +3421,17 @@
       "columns": [
         "recording_id",
         "user_id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "table": "recording_file_segments",
+      "name": "recording_file_segments_pk",
+      "columns": [
+        "recording_id",
+        "capture_id",
+        "sequence"
       ],
       "nameExplicit": false,
       "entityType": "pks"
@@ -2836,6 +3530,15 @@
       "entityType": "pks"
     },
     {
+      "table": "episode_history",
+      "name": "episode_history_pk",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
       "table": "invites",
       "name": "invites_pk",
       "columns": [
@@ -2845,10 +3548,28 @@
       "entityType": "pks"
     },
     {
+      "table": "online_artwork",
+      "name": "online_artwork_pk",
+      "columns": [
+        "title_key"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
       "table": "programmes",
       "name": "programmes_pk",
       "columns": [
         "rowid"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "table": "recording_files",
+      "name": "recording_files_pk",
+      "columns": [
+        "recording_id"
       ],
       "nameExplicit": false,
       "entityType": "pks"
@@ -2867,6 +3588,15 @@
       "name": "rules_pk",
       "columns": [
         "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "table": "run_shifts",
+      "name": "run_shifts_pk",
+      "columns": [
+        "run_id"
       ],
       "nameExplicit": false,
       "entityType": "pks"

@@ -4,7 +4,7 @@
  * file written before that gets the same move once, in place.
  */
 import { execFile, spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { eq } from "drizzle-orm";
@@ -165,7 +165,6 @@ describe.skipIf(!hasFfmpeg)("recording file timestamps", () => {
     );
     await server.writeRecordingFiles();
     const [row] = await server.run(server.db.read.select().from(recordingFiles));
-    expect(row?.retimed).toBe(true);
     file = join(server.root, "recordings", row?.path ?? "");
 
     expect(handover()).toBe(SECONDS * 1000 * 90);
@@ -178,24 +177,5 @@ describe.skipIf(!hasFfmpeg)("recording file timestamps", () => {
     const shifts = await server.run(server.db.read.select().from(runShifts));
     expect(shifts.find((shift) => shift.runId === "run-1")?.ticks).toBe(0);
     expect(shifts.find((shift) => shift.runId === "run-2")?.ticks).toBe(SECONDS * 1000 * 90);
-  });
-
-  it("moves a file written before that once, in place", async () => {
-    // What 0.1.9 wrote: the runs as captured, not marked.
-    writeFileSync(file, Buffer.concat(captured));
-    await server.run(
-      Effect.gen(function* () {
-        yield* server.db.write.update(recordingFiles).set({ retimed: false });
-        yield* server.db.write.delete(runShifts);
-      }),
-    );
-    expect(handover()).toBe(0);
-    await server.writeRecordingFiles();
-    expect(handover()).toBe(SECONDS * 1000 * 90);
-    const [row] = await server.run(server.db.read.select().from(recordingFiles));
-    expect(row?.retimed).toBe(true);
-    // Moved once: the next pass leaves it alone.
-    await server.writeRecordingFiles();
-    expect(handover()).toBe(SECONDS * 1000 * 90);
   });
 });
