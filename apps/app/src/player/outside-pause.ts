@@ -6,7 +6,7 @@
  *
  * The event says whether the native player means to play (Media3's playWhenReady, patched in
  * `patches/react-native-video@6.19.3.patch`), so waiting for data never reads as a pause; a
- * seek or a renewed playlist loading says nothing either way.
+ * seek or another playlist (another quality) loading says nothing either way.
  */
 
 export interface NativePlaying {

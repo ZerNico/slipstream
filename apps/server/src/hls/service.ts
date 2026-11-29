@@ -86,7 +86,7 @@ const makeHls = Effect.gen(function* () {
         token = signing.signGrant({
           u: grant.u,
           s: scopes.capture(segment.captureId),
-          ...(grant.sid === undefined ? {} : { sid: grant.sid }),
+          sid: grant.sid,
           ...(grant.x === undefined ? {} : { x: grant.x }),
           ...(grant.c === undefined ? {} : { c: grant.c }),
           ...(grant.k === undefined ? {} : { k: grant.k }),
@@ -122,18 +122,14 @@ const makeHls = Effect.gen(function* () {
 
   /**
    * A recording's playlist: its retained range as it is now, so a recording extended while it
-   * plays goes on (cut to a window its grant carries, if any).
+   * plays goes on.
    */
   const recording = (recordingId: string, grant: typeof HlsGrant.Type) =>
     Effect.gen(function* () {
       const stored = yield* loadRecording(read, recordingId);
       // An anchor was deleted by a person; its row only holds its chain's search (§3.7).
       if (stored === undefined || isAnchor(stored.recording)) return undefined;
-      const retained = retainedRange(stored);
-      const range = {
-        startMs: Math.max(retained.startMs, grant.from ?? retained.startMs),
-        endMs: Math.min(retained.endMs, grant.to ?? retained.endMs),
-      };
+      const range = retainedRange(stored);
       if (range.endMs <= range.startMs) return undefined;
       const now = yield* Clock.currentTimeMillis;
       const list = yield* channelSegments(

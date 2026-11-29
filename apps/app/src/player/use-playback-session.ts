@@ -15,12 +15,11 @@ import {
   type SessionFailure,
 } from "./playback.ts";
 import { deviceCapabilities } from "./native-media.ts";
-import { startRenewal, type Renewal } from "./renewal.ts";
 
 /** A started playback session, ready for the player. */
 export interface ReadySession {
   readonly id: PlaybackSession["id"];
-  /** Absolute playlist URL with the server's short-lived signed token; renewals replace it. */
+  /** Absolute playlist URL with the server's signed token; another quality replaces it. */
   readonly uri: string;
   /** Resume or start-over instant (epoch ms), when the server named one. */
   readonly startAt: number | undefined;
@@ -50,12 +49,9 @@ const unexpected: SessionState = { _tag: "Failed", failure: { _tag: "Other" } };
  * being created does not abort the request: the server may already hold a capture for it, so
  * the hook waits for the answer and ends that session.
  *
- * The signed playlist URL lasts as long as the sign-in, so it is never renewed on a timer.
- * `recover` asks for it again after the server refused the playlist or a segment (401/403),
- * once until `playing` reports playback works again, and the new URL replaces `session.uri`
- * (the player keeps its position across the swap). `update` reports a new speed;
- * `changeQuality` asks for another quality on the same session and swaps in the playlist the
- * server answers with (the player keeps its position across the swap, as for a renewal). The
+ * The signed playlist URL lasts as long as the sign-in, so it is never renewed. `update`
+ * reports a new speed; `changeQuality` asks for another quality on the same session and swaps in
+ * the playlist the server answers with (the player keeps its position across the swap). The
  * session starts with `quality`, read once. Pass a memoised `target`: a new object starts a new
  * session.
  */
@@ -66,14 +62,11 @@ export const usePlaybackSession = (
   readonly state: SessionState;
   readonly update: (patch: PlaybackSessionUpdate) => void;
   readonly changeQuality: (quality: QualityRequest) => void;
-  readonly recover: () => boolean;
-  readonly playing: () => void;
 } => {
   const { stored, runAction } = useSession();
   const baseUrl = stored.server?.url;
   const [state, setState] = useState<SessionState>({ _tag: "Starting" });
   const current = useRef<ReadySession["id"] | undefined>(undefined);
-  const renewal = useRef<Renewal | undefined>(undefined);
   // The quality the next session starts with; a change on a running session goes through
   // `changeQuality`, so it never restarts the session.
   const startQuality = useRef(quality);
@@ -82,7 +75,6 @@ export const usePlaybackSession = (
     if (target === undefined || baseUrl === undefined) return;
     let closed = false;
     let started: ReadySession["id"] | undefined;
-    let running: Renewal | undefined;
     const end = (id: ReadySession["id"]) => {
       runAction(apiActions.endPlayback(id)).catch(() => undefined);
     };
@@ -115,17 +107,6 @@ export const usePlaybackSession = (
             plan: session.plan,
           },
         });
-        running = startRenewal({
-          renew: () => runAction(apiActions.updatePlayback(session.id, {})).then(playlist),
-          onRenewed: (uri) =>
-            setState((previous) =>
-              previous._tag === "Ready" && previous.session.id === session.id
-                ? { _tag: "Ready", session: { ...previous.session, uri } }
-                : previous,
-            ),
-          onFailed: () => setState(unexpected),
-        });
-        renewal.current = running;
       })
       .catch(() => {
         if (!closed) setState(unexpected);
@@ -133,8 +114,6 @@ export const usePlaybackSession = (
     return () => {
       closed = true;
       current.current = undefined;
-      running?.stop();
-      renewal.current = undefined;
       if (started !== undefined) end(started);
     };
   }, [target, baseUrl, runAction]);
@@ -184,8 +163,5 @@ export const usePlaybackSession = (
     [runAction, baseUrl],
   );
 
-  const recover = useCallback(() => renewal.current?.recover() ?? false, []);
-  const playing = useCallback(() => renewal.current?.playing(), []);
-
-  return { state, update, changeQuality, recover, playing };
+  return { state, update, changeQuality };
 };

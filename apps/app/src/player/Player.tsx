@@ -69,7 +69,6 @@ import {
   type PlayerKey,
 } from "./controls.ts";
 import {
-  isAuthRefusal,
   parsePlayerParams,
   positionForInstant,
   type PlayerParams,
@@ -169,8 +168,6 @@ const PlayerBody = ({ onRetry }: { readonly onRetry: () => void }) => {
     state: session,
     update: updateSession,
     changeQuality: requestQuality,
-    recover,
-    playing: reportPlaying,
   } = usePlaybackSession(target, qualityRequest(prefs.quality));
   const [optionsOpen, setOptionsOpen] = useState(false);
   // TV: after Options closes, focus goes back to its button rather than nowhere.
@@ -283,8 +280,8 @@ const PlayerBody = ({ onRetry }: { readonly onRetry: () => void }) => {
   useEffect(() => {
     recordingStateRef.current = recordingState;
   }, [recordingState]);
-  // A renewed playlist URL (token expiry, a refusal) reloads the stream where playback was; live
-  // stays live. The URL goes to the player with its `startPosition`: without one the playlist
+  // Another playlist URL (another quality or conversion) reloads the stream where playback
+  // was; live stays live. The URL goes to the player with its `startPosition`: without one the playlist
   // starts at its beginning, which showed for a second before the seek back.
   const uri = session._tag === "Ready" ? session.session.uri : undefined;
   const shownUri = useRef(uri);
@@ -526,7 +523,7 @@ const PlayerBody = ({ onRetry }: { readonly onRetry: () => void }) => {
       if (speed > 1) changeSpeed(1);
       setHolding(false);
     }
-    // After a renewed URL, positions are the new playlist's start until the seek back.
+    // After another URL, positions are the new playlist's start until the seek back.
     const pending = restore.current;
     if (pending !== undefined) {
       if (!reloaded.current) return;
@@ -536,7 +533,6 @@ const PlayerBody = ({ onRetry }: { readonly onRetry: () => void }) => {
     }
     // Positions before the first seek are the playlist start, not where playback resumes.
     if (initialSeekDone.current) {
-      reportPlaying();
       saver.current?.report(next, Date.now());
       return;
     }
@@ -798,14 +794,7 @@ const PlayerBody = ({ onRetry }: { readonly onRetry: () => void }) => {
           setVideoSize(event.naturalSize);
           setVideoTracks(event.videoTracks);
         }}
-        onError={(event) => {
-          // An expired or refused token: renew the session once and play on from here.
-          if (isAuthRefusal(event.error) && recover()) {
-            onBuffering(true);
-            return;
-          }
-          setFailed(true);
-        }}
+        onError={() => setFailed(true)}
       />
       {isTV && !chromeShown ? (
         // While the controls are hidden (unmounted) something must hold the TV's focus:

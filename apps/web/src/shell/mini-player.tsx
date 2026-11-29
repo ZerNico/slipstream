@@ -78,7 +78,6 @@ function PlayingMiniPlayer({ item }: { item: MiniPlayerItem }) {
   const { videoRef, snapshot, paused, togglePlay } = useHlsPlayback(
     session.session?.playlistUrl,
     playback.start,
-    { renew: session.renew },
   );
   const t = item.kind === "recording" ? resumeOf(item, snapshot) : undefined;
   const remember = () => {

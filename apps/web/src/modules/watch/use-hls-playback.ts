@@ -46,19 +46,6 @@ export const resourcePath = (url: string): string => {
   return `${parsed.origin}${parsed.pathname}`;
 };
 
-/** Whether a load was refused for its token: 401 or 403 on a playlist or a segment. */
-const refused = (data: ErrorData): boolean =>
-  data.type === ErrorTypes.NETWORK_ERROR &&
-  (data.response?.code === 401 || data.response?.code === 403);
-
-/** The segment URLs of a media playlist, resolved against it. */
-const segmentUrls = (playlist: string, base: string): string[] =>
-  playlist
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line !== "" && !line.startsWith("#"))
-    .map((line) => new URL(line, new URL(base, window.location.href)).href);
-
 /** The playlist's stretches on the wall clock, from its PROGRAM-DATE-TIMEs. */
 const anchorsOf = (data: LevelLoadedData): ClockAnchor[] =>
   clockAnchors(
@@ -109,12 +96,10 @@ const trackOf = (track: {
  * actions the controls need. The speed is a plain playback rate; at live it drops back to 1×
  * and `onReachedLive` says so.
  *
- * A new `src` for the same playlist (a renewed token: same path, a fresh query) is swapped in
- * without reloading anything, so the picture never blinks and live stays live: every later
- * request for that playlist, and for a finished playlist's segments, goes out with the fresh
- * URL. A playlist or segment refused with 401/403 asks `renew` for a fresh URL and retries
- * once; refused again, playback fails. A `src` for another playlist loads it and continues at
- * the same moment, paused if it was paused.
+ * A `src` for another playlist (another quality, stereo while catching up) loads it and
+ * continues at the same moment, paused if it was paused. The same playlist with another token
+ * (an update's answer) keeps playing as it is: the token it started with lasts as long as the
+ * sign-in.
  */
 export function useHlsPlayback(
   src: string | undefined,
@@ -122,8 +107,6 @@ export function useHlsPlayback(
   options: {
     /** Called when playing faster than real time reached live and the speed went back to 1×. */
     readonly onReachedLive?: () => void;
-    /** Renews the playlist token: the fresh playlist URL, or undefined when that failed. */
-    readonly renew?: () => Promise<string | undefined>;
   } = {},
 ) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -146,32 +129,24 @@ export function useHlsPlayback(
   // Where the last load got to, as a wall-clock time, so a new src continues there.
   const continueRef = useRef<number | null>(null);
   const reachedLiveRef = useRef(options.onReachedLive);
-  const renewRef = useRef(options.renew);
   const rateRef = useRef(1);
-  // The URL to load, read when a load starts; a renewed one is swapped in by `swapRef`.
+  // The URL to load, read when a load starts.
   const srcRef = useRef(src);
-  // The URL the current load uses (its first, or the last swapped in).
-  const appliedRef = useRef<string | undefined>(undefined);
-  // Swaps a renewed URL of the same playlist into the running load; set while one runs.
-  const swapRef = useRef<((next: string) => Promise<void>) | null>(null);
-  // Whether the load being replaced was paused by then: another playlist (a renewal that
-  // changed the delivery, another quality) continues paused or playing as it was.
+  // Whether the load being replaced was paused by then: another playlist (another quality)
+  // continues paused or playing as it was.
   const keepPausedRef = useRef(false);
   useEffect(() => {
     startRef.current = start;
     reachedLiveRef.current = options.onReachedLive;
-    renewRef.current = options.renew;
     srcRef.current = src;
   });
-  // Only another playlist reloads; a renewed token of the same one is swapped in (below).
+  // Only another playlist reloads; another token for the same one changes nothing.
   const playlist = src === undefined ? undefined : resourcePath(src);
 
   useEffect(() => {
     const video = videoRef.current;
     const first = srcRef.current;
     if (!video || first === undefined) return;
-    appliedRef.current = first;
-    let closed = false;
     let anchors: readonly ClockAnchor[] = [];
     let clock: Pick<PlaybackSnapshot, "epochOffset" | "clock"> | null = null;
     const continueAt = continueRef.current;
@@ -248,52 +223,19 @@ export function useHlsPlayback(
     // hls.js's types declare isSupported on the class only, not as the named export.
     // oxlint-disable-next-line import/no-named-as-default-member
     if (HlsJs.isSupported()) {
-      // The freshest signed URL of each resource, by path: requests go out with it, so a renewed
-      // token reaches playlist reloads and segments without reloading the stream.
-      const signed = new Map<string, string>();
       hls = new HlsJs({
         startPosition: pending?.kind === "live" ? -1 : 0,
         liveDurationInfinity: true,
-        xhrSetup: (xhr, url) => {
-          const fresh = signed.get(resourcePath(url));
-          if (fresh !== undefined && fresh !== url) xhr.open("GET", fresh, true);
-        },
       });
       hlsRef.current = hls;
       const live = hls;
       let recovered = false;
-      // One renew-and-retry per refusal; a segment that loads allows the next one.
-      let renewed = false;
-      let applying: { readonly url: string; readonly done: Promise<void> } | undefined;
-      // A growing playlist brings fresh segment URLs with its next reload; a finished one is
-      // never reloaded, so its segments' fresh URLs are read from the renewed playlist.
-      const apply = (next: string): Promise<void> => {
-        if (applying?.url === next) return applying.done;
-        signed.set(resourcePath(next), new URL(next, window.location.href).href);
-        const done =
-          live.latestLevelDetails?.live === false
-            ? fetch(next)
-                .then((response) => (response.ok ? response.text() : ""))
-                .then((text) => {
-                  for (const url of segmentUrls(text, next)) signed.set(resourcePath(url), url);
-                })
-                .catch(() => {})
-            : Promise.resolve();
-        applying = { url: next, done };
-        appliedRef.current = next;
-        return done;
-      };
-      swapRef.current = apply;
       const fail = () => {
         failed = true;
         setStatus("failed");
         live.destroy();
         hlsRef.current = null;
-        swapRef.current = null;
       };
-      live.on(Events.FRAG_LOADED, () => {
-        renewed = false;
-      });
       live.on(Events.LEVEL_LOADED, (_event, data) => {
         const next = anchorsOf(data);
         if (clockKey(next) !== clockKey(anchors)) {
@@ -323,23 +265,8 @@ export function useHlsPlayback(
           live.recoverMediaError();
           return;
         }
-        // A refused token: renew it and retry once, from where playback is.
-        const renew = renewRef.current;
-        if (refused(data) && !renewed && renew !== undefined) {
-          renewed = true;
-          void renew()
-            .then(async (next) => {
-              if (closed) return;
-              if (next === undefined) return fail();
-              await apply(next);
-              if (closed) return;
-              // Without a parsed playlist there is nothing to resume: load it afresh.
-              if (live.levels.length === 0) live.loadSource(next);
-              else live.startLoad();
-            })
-            .catch(fail);
-          return;
-        }
+        // A refused playlist or segment means the sign-in or the access is gone (or the
+        // recording was deleted): asking for the playlist again would be refused too.
         fail();
       });
       live.loadSource(first);
@@ -352,25 +279,13 @@ export function useHlsPlayback(
       video.addEventListener("loadedmetadata", autoplay, { once: true });
       video.addEventListener("error", fail, { once: true });
       video.src = first;
-      // Native HLS reads its URL once: a renewed one is loaded and continues where playback
-      // was, playing or paused as it was.
-      swapRef.current = (next) => {
-        appliedRef.current = next;
-        const at = continueRef.current;
-        if (at !== null) pending = { kind: "clock", at };
-        if (!video.paused) video.addEventListener("loadedmetadata", autoplay, { once: true });
-        video.src = next;
-        return Promise.resolve();
-      };
     } else {
       setStatus("unsupported");
     }
 
     return () => {
-      closed = true;
       // Try again after a failure plays; a load that never started has nothing to keep.
       keepPausedRef.current = started && !failed && video.paused;
-      swapRef.current = null;
       window.clearInterval(timer);
       for (const event of events) video.removeEventListener(event, sample);
       hls?.destroy();
@@ -380,16 +295,10 @@ export function useHlsPlayback(
       setSnapshot(null);
       setStatus("loading");
     };
-    // Keyed by the playlist, not its URL: a renewed token is swapped in below. `attempt` is the
+    // Keyed by the playlist, not its URL: another token for it changes nothing. `attempt` is the
     // Try again counter: a new value loads the same source afresh.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [playlist, attempt]);
-
-  // A renewed URL of the playing playlist: swapped into the running load, nothing reloads.
-  useEffect(() => {
-    if (src === undefined || src === appliedRef.current) return;
-    void swapRef.current?.(src);
-  }, [src]);
 
   const seekTo = (time: number) => {
     const video = videoRef.current;

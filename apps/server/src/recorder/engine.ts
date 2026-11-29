@@ -69,8 +69,6 @@ import {
   SegmentRepoLive,
 } from "./repos.ts";
 
-/** A live viewer holds a capture at most this long without a new session (tokens expire too). */
-const LIVE_HOLD_MILLIS = 6 * 3_600_000;
 /** Default for how long a live viewer keeps its capture without fetching anything. */
 export const DEFAULT_LIVE_IDLE_MILLIS = 60_000;
 /** Log lines kept per capture (the newest); matches what the capture log page reads. */
@@ -396,8 +394,8 @@ const makeRecorder = Effect.gen(function* () {
             { wait: false },
           );
           yield* Deferred.succeed(ready, undefined);
-          // Until released, preempted by a recording, idle, or the session's tokens expired.
-          yield* Effect.raceAllFirst([
+          // Until released, preempted by a recording, or idle.
+          yield* Effect.raceFirst(
             Effect.asVoid(lease.dropped),
             idle(entry).pipe(
               Effect.andThen(
@@ -406,8 +404,7 @@ const makeRecorder = Effect.gen(function* () {
                 ),
               ),
             ),
-            Effect.sleep(LIVE_HOLD_MILLIS),
-          ]);
+          );
         }),
       ).pipe(
         Effect.catchTag("NoStreamAvailable", (error) =>

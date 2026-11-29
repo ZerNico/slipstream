@@ -12,7 +12,6 @@ import { describe, expect, it } from "vitest";
 import { recording } from "../../tests/fixtures.ts";
 import {
   channelPlayTarget,
-  isAuthRefusal,
   networkKindFor,
   parsePlayerParams,
   playerParams,
@@ -49,7 +48,7 @@ describe("player params", () => {
 });
 
 describe("samePlaylist", () => {
-  it("tells a renewed token from another conversion of the stream", () => {
+  it("tells another token for the same playlist from another conversion of the stream", () => {
     const live = "https://tv.example/hls/live/ch1.m3u8?session=s&token=a";
     expect(samePlaylist(live, "https://tv.example/hls/live/ch1.m3u8?session=s&token=b")).toBe(true);
     expect(
@@ -194,14 +193,6 @@ describe("what a pick plays", () => {
 const refusal = (error: Parameters<typeof sessionFailure<never>>[0]) =>
   Effect.runSync(sessionFailure(error));
 
-/** A Media3 bad-HTTP-status error as react-native-video reports it. */
-const badStatus = (code: number) => ({
-  errorCode: "22004",
-  errorString: "ExoPlaybackException: ERROR_CODE_IO_BAD_HTTP_STATUS",
-  errorException: "androidx.media3.exoplayer.ExoPlaybackException: Source error",
-  errorStackTrace: `Caused by: androidx.media3.datasource.HttpDataSource$InvalidResponseCodeException: Response code: ${code}\n\tat ...`,
-});
-
 describe("sessionFailure", () => {
   it("keeps the reason of a stream limit and names the other refusals", () => {
     expect(refusal(Effect.fail(new StreamLimitReached({ reason: "profileLimit" })))).toEqual({
@@ -234,21 +225,5 @@ describe("sessionFailure", () => {
       sessionFailure(Effect.fail(new InvalidInput({ problems: [] }))),
     );
     expect(Exit.isFailure(exit)).toBe(true);
-  });
-});
-
-describe("isAuthRefusal", () => {
-  it("recognises a 401 or 403 for the playlist or a segment", () => {
-    expect(isAuthRefusal(badStatus(401))).toBe(true);
-    expect(isAuthRefusal(badStatus(403))).toBe(true);
-  });
-
-  it("leaves other HTTP statuses and other errors alone", () => {
-    expect(isAuthRefusal(badStatus(404))).toBe(false);
-    expect(isAuthRefusal(badStatus(4030))).toBe(false);
-    expect(isAuthRefusal({ errorCode: "24001", errorStackTrace: "Response code: 403" })).toBe(
-      false,
-    );
-    expect(isAuthRefusal({})).toBe(false);
   });
 });

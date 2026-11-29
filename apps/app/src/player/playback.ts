@@ -222,22 +222,6 @@ export const sessionFailure = <R>(create: Effect.Effect<PlaybackSession, CreateS
 export const startSession = (request: PlaybackSessionRequest) =>
   sessionFailure<Api>(apiActions.startPlayback(request));
 
-/** Media3's `ERROR_CODE_IO_BAD_HTTP_STATUS` (2004), as react-native-video prefixes it. */
-const badHttpStatus = "22004";
-
-/**
- * Whether a player error is the server refusing the playlist or a segment (HTTP 401 or 403):
- * the signed token in the URL expired or no longer opens it, so renewing the session can help.
- * react-native-video reports Media3's error code and the exception, which names the status.
- */
-export const isAuthRefusal = (error: {
-  readonly errorCode?: string | undefined;
-  readonly errorException?: string | undefined;
-  readonly errorStackTrace?: string | undefined;
-}): boolean =>
-  error.errorCode === badHttpStatus &&
-  /Response code: 40[13]\b/u.test(`${error.errorException ?? ""}\n${error.errorStackTrace ?? ""}`);
-
 /**
  * Whether two playlist URLs name the same playlist: only their query (the signed token)
  * differs. A converting session's playlist is named by its conversion, so another conversion is

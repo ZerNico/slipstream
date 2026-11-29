@@ -159,7 +159,6 @@ export function Player(props: PlayerProps) {
     onReachedLive: () => {
       osd.show(m.player_badge_live());
     },
-    renew: session.renew,
   });
   const rootRef = useRef<HTMLDivElement | null>(null);
   const readRowRef = useRef<HTMLDivElement | null>(null);

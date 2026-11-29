@@ -220,10 +220,8 @@ export const HlsRoutes = Layer.effectDiscard(
           live && grant.c !== undefined && atLiveEdge(segment, yield* Clock.currentTimeMillis)
             ? grant.c
             : undefined;
-        const stream =
-          liveEdgeOf !== undefined
-            ? liveStream(liveEdgeOf)
-            : (grant.k ?? (grant.c === undefined ? undefined : liveStream(grant.c)));
+        // A converting grant always carries its session's stream (`k`).
+        const stream = liveEdgeOf !== undefined ? liveStream(liveEdgeOf) : grant.k;
         const file = yield* transcoder.segment(
           request,
           stream === undefined ? undefined : { stream, liveEdgeOf },

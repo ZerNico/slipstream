@@ -53,9 +53,8 @@ export const networkKind = (): NetworkKind => {
  * {@link SessionRefusal}, not as an error. `update` tells the server about a new speed or quality (surround sound
  * turns stereo above 1×); its answer carries a new playlist URL.
  *
- * The playlist token lasts as long as the sign-in, so nothing renews it on a timer; `renew`
- * asks the session for its playlist again on demand (the stream was refused with 401/403). The
- * session ends on unmount so the server can stop any conversion it started. `attempt` opens a
+ * The playlist token lasts as long as the sign-in, so nothing ever renews it. The session ends
+ * on unmount so the server can stop any conversion it started. `attempt` opens a
  * fresh one (Try again).
  */
 export function usePlaybackSession(
@@ -117,7 +116,7 @@ export function usePlaybackSession(
       // The ended session leaves the cache with it: a player mounted again before the cache
       // let go (gcTime counts from now) must open a fresh session, not play a dead token.
       queryClient.removeQueries({ queryKey: keys.playbackSession(key, attempt), exact: true });
-      // Best effort: an expired or already-ended session is no reason to bother anyone.
+      // Best effort: an already-ended session (or sign-in) is no reason to bother anyone.
       api
         .call((client) => client.playback.endSession({ params: { playbackSessionId: id } }))
         .catch(() => {});
@@ -148,7 +147,5 @@ export function usePlaybackSession(
       // Not fatal when it fails: the stream keeps playing as it was.
       await send(patch);
     },
-    /** Renews the playlist token now; the fresh playlist URL, or undefined when it failed. */
-    renew: async (): Promise<string | undefined> => (await send({}))?.playlistUrl,
   };
 }

@@ -26,7 +26,7 @@ export const HlsGrant = Schema.Struct({
    */
   s: Schema.String,
   /** The sign-in (session row) it was issued under; it dies with it (sign-out, revoked device). */
-  sid: Schema.optionalKey(Schema.String),
+  sid: Schema.String,
   /** Start of the time window the grant opens, epoch ms; segments outside it are refused. */
   from: Schema.optionalKey(Schema.Number),
   /**

@@ -908,7 +908,7 @@ describe("an instance of its own", () => {
     expect(empty.json).toMatchObject({ _tag: "RangeNotCaptured", channelId: "empty-channel" });
   });
 
-  it("keeps a collection-limited profile's range inside the DVR window as it renews", async () => {
+  it("keeps a collection-limited profile's range inside the DVR window on an update", async () => {
     const collection = (await ownAdmin.request("POST", "/api/collections", draftCollection))
       .json as { id: string };
     await ownAdmin.request("POST", "/api/profiles", {
@@ -929,11 +929,11 @@ describe("an instance of its own", () => {
     expect(created.status).toBe(200);
     const first = created.json as { id: string; playlistUrl: string };
     expect(grantOf(first.playlistUrl)).toMatchObject({ from: range.start, to: range.end });
-    // Older than the DVR window, the stretch belongs to recordings: a renewed token opens none.
+    // Older than the DVR window, the stretch belongs to recordings: an updated token opens none.
     await new Promise((resolve) => setTimeout(resolve, dvrWindowMs + 500));
-    const renewed = await kid.request("PATCH", `/api/playback/sessions/${first.id}`, {});
-    expect(renewed.status).toBe(200);
-    const grant = grantOf((renewed.json as { playlistUrl: string }).playlistUrl);
+    const updated = await kid.request("PATCH", `/api/playback/sessions/${first.id}`, {});
+    expect(updated.status).toBe(200);
+    const grant = grantOf((updated.json as { playlistUrl: string }).playlistUrl);
     expect(grant.from).toBe(range.end);
   });
 

@@ -9,7 +9,7 @@ describe("pausedFromNative", () => {
     expect(pausedFromNative({ isPlaying: false, isSeeking: false }, steady)).toBe(true);
   });
 
-  it("ignores seeking and loading a renewed playlist", () => {
+  it("ignores seeking and loading another playlist", () => {
     const stopped = { isPlaying: false, isSeeking: false };
     expect(pausedFromNative(stopped, { loaded: false })).toBeUndefined();
     expect(pausedFromNative({ isPlaying: false, isSeeking: true }, steady)).toBeUndefined();

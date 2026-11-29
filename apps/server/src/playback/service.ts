@@ -1033,7 +1033,6 @@ const makePlayback = Effect.gen(function* () {
   /** The user a grant's sign-in still signs in, if it is the grant's user. */
   const signedInAs = (grant: HlsGrant) =>
     Effect.gen(function* () {
-      if (grant.sid === undefined) return undefined;
       const user = yield* auth.sessionUser(grant.sid);
       return user !== undefined && user.id === grant.u ? user : undefined;
     });
