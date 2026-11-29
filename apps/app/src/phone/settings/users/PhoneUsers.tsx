@@ -1,5 +1,6 @@
 import {
   accessNames,
+  type Device,
   epochMs,
   type GuestInvite,
   inviteDaysLeft,
@@ -22,6 +23,8 @@ import { Icon } from "../../../ui/Icon.tsx";
 import { useNow } from "../../../ui/use-now.ts";
 import { BackHeader } from "../../BackHeader.tsx";
 import { AdminOnly, PageStatus } from "../../ui/PageStatus.tsx";
+import { DeviceSheet } from "./DeviceSheet.tsx";
+import { devicesNewestFirst, mayRenameDevice } from "./devices.ts";
 import { InviteSheet } from "./InviteSheet.tsx";
 import { Avatar, PanelHeading, PanelRow, RowGlyph } from "./parts.tsx";
 import { Hairline, Panel } from "../../ui/settings.tsx";
@@ -44,8 +47,8 @@ const RowEnd = ({ locked }: { readonly locked: boolean }) => {
 /**
  * Settings › Users & devices on a phone (SPEC §7.8, §8.7): the household's profiles with their
  * role, what they see and their PIN, Add profile last; then guests and pending invites, with
- * Invite a guest. A profile or guest opens its own page; an invite opens a sheet to share or
- * revoke it.
+ * Invite a guest; then the signed-in devices. A profile or guest opens its own page; an invite
+ * opens a sheet to share or revoke it; a device opens a sheet to rename it.
  */
 const PhoneUsersPage = () => {
   const { colors, em, fonts } = useTheme();
@@ -59,7 +62,9 @@ const PhoneUsersPage = () => {
   const invites = useQuery(queries.invites());
   const channels = useQuery(queries.channels());
   const collections = useQuery(queries.collections());
+  const devices = useQuery(queries.devices());
   const [open, setOpen] = useState<GuestInvite | undefined>(undefined);
+  const [renaming, setRenaming] = useState<Device | undefined>(undefined);
   const names = accessNames(channels.data ?? [], collections.data ?? []);
 
   if (profiles.isError) {
@@ -84,7 +89,7 @@ const PhoneUsersPage = () => {
       }
     />
   );
-  if (profiles.data === undefined || guests.isPending || invites.isPending) {
+  if (profiles.data === undefined || guests.isPending || invites.isPending || devices.isPending) {
     // The profiles signed in on this phone are the best guess of how many rows will come.
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -111,6 +116,19 @@ const PhoneUsersPage = () => {
     });
   const guestList = guests.data ?? [];
   const inviteList = invites.data ?? [];
+  const ownerName = (device: Device) =>
+    device.household === true
+      ? m.profiles_everyone()
+      : ([...profiles.data, ...guestList].find((profile) => profile.id === device.userId)
+          ?.displayName ?? m.device_unknown_owner());
+  const deviceLine = (device: Device) =>
+    [
+      m[`device_kind_${device.kind}`](),
+      ownerName(device),
+      device.lastSeenAt === undefined
+        ? m.device_never_seen()
+        : m.device_last_seen({ at: new Date(epochMs(device.lastSeenAt)) }),
+    ].join(" · ");
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -234,7 +252,53 @@ const PhoneUsersPage = () => {
             </>
           )}
         </Panel>
+        <PanelHeading title={m.devices_heading()} />
+        <Panel>
+          {devices.isError ? (
+            <PanelRow
+              title={readProblem(devices.error)}
+              sub={m.action_try_again()}
+              onPress={() => void devices.refetch()}
+            />
+          ) : devices.data.length === 0 ? (
+            <Text
+              style={{
+                fontFamily: fonts.fUi,
+                fontSize: 0.95 * em,
+                color: colors.fg2,
+                paddingHorizontal: em,
+                paddingVertical: 1.05 * em,
+              }}
+            >
+              {m.devices_empty()}
+            </Text>
+          ) : (
+            devicesNewestFirst(devices.data).map((device, index) => {
+              const mayRename = mayRenameDevice(device, account);
+              return (
+                <View key={device.id}>
+                  {index === 0 ? null : <Hairline />}
+                  <PanelRow
+                    lead={<RowGlyph name={device.kind === "tv" ? "tv" : "globe"} />}
+                    title={device.name}
+                    sub={deviceLine(device)}
+                    {...(mayRename
+                      ? {
+                          label: m.device_rename_named({ name: device.name }),
+                          end: <RowEnd locked={false} />,
+                          onPress: () => setRenaming(device),
+                        }
+                      : {})}
+                  />
+                </View>
+              );
+            })
+          )}
+        </Panel>
       </ScrollView>
+      {renaming === undefined ? null : (
+        <DeviceSheet device={renaming} onClose={() => setRenaming(undefined)} />
+      )}
       {open === undefined ? null : (
         <InviteSheet invite={open} line={inviteLineOf(open)} onClose={() => setOpen(undefined)} />
       )}

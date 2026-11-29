@@ -11,6 +11,8 @@ import type {
 } from "@slipstream/api";
 import type {
   ChannelId,
+  CollectionId,
+  DeviceId,
   PlaybackSessionId,
   ProgrammeId,
   RecordingId,
@@ -205,6 +207,13 @@ export const apiQueries = (runtime: ApiRuntime) => ({
       queryKeys.recordOptions(programmeId),
       Effect.flatMap(Api, (api) => api.programmes.recordOptions({ params: { programmeId } })),
     ),
+  /** The signed-in devices: the caller's own, an admin's everyone's. */
+  devices: () =>
+    apiQuery(
+      runtime,
+      queryKeys.devices,
+      Effect.flatMap(Api, (api) => api.devices.list()),
+    ),
   /** The household's profiles, for the TV's picker and for whom a TV signs in as. */
   profiles: () =>
     apiQuery(
@@ -366,6 +375,22 @@ export const apiActions = {
     Effect.flatMap(Api, (api) =>
       api.recordings.update({ params: { recordingId }, payload: update }),
     ),
+  /**
+   * What "also move similar ones" would move after a recording went into `collectionId` by
+   * hand (admins; the server decides what is similar).
+   */
+  previewSimilar: (collectionId: CollectionId, recordingId: RecordingId) =>
+    Effect.flatMap(Api, (api) =>
+      api.collections.previewSimilar({ params: { collectionId }, payload: { recordingId } }),
+    ),
+  /** "Move": widens the collection's conditions so recordings like this one land there. */
+  moveSimilar: (collectionId: CollectionId, recordingId: RecordingId) =>
+    Effect.flatMap(Api, (api) =>
+      api.collections.moveSimilar({ params: { collectionId }, payload: { recordingId } }),
+    ),
+  /** Renames a signed-in device (its owner, or an admin). */
+  renameDevice: (deviceId: DeviceId, name: string) =>
+    Effect.flatMap(Api, (api) => api.devices.rename({ params: { deviceId }, payload: { name } })),
   /** Ends a running recording now (the player's Stop recording). */
   stopRecording: (recordingId: RecordingId) =>
     Effect.flatMap(Api, (api) => api.recordings.stop({ params: { recordingId } })),

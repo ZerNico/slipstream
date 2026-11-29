@@ -56,6 +56,8 @@ export const queryKeys = {
   /** The caller's own profile with its access policy (`GET /profiles/me`). */
   myProfile: ["profiles", "me"],
   guests: ["guests"],
+  /** The signed-in devices (an admin's: everyone's). */
+  devices: ["devices"],
   invites: ["guests", "invites"],
   me: ["me"],
   system: ["system"],

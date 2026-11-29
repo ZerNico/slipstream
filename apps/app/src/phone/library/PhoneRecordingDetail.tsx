@@ -1,9 +1,11 @@
 import type { RecordingEntry } from "@slipstream/api";
+import type { Collection } from "@slipstream/domain";
 import { formatters, m, pathLabels, recordingFacts } from "@slipstream/i18n";
 import { householdZone } from "../../data/zone.ts";
 import { ActionRow } from "../ui/settings.tsx";
 import { captureMarks, placeOf } from "../../data/capture-marks.ts";
 import { useRouter } from "expo-router";
+import { useState } from "react";
 import { Alert, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { problemLine } from "../../data/recording-text.ts";
@@ -19,16 +21,21 @@ import { BackHeader } from "../BackHeader.tsx";
 import { PageStatus } from "../ui/PageStatus.tsx";
 import { DetailSkeleton } from "../PhoneSkeletons.tsx";
 import { useRecordings } from "../../recordings/use-recordings.ts";
+import { moveChoices, moveSelection } from "../../recordings/move-to-collection.ts";
+import { useMoveToCollection } from "../../recordings/use-move-to-collection.ts";
+import { PickerSheet } from "../../ui/PickerSheet.tsx";
 import { groupHref } from "../../routes.ts";
 
 const Detail = ({
   entry,
   all,
+  collections,
   channelName,
   place,
 }: {
   readonly entry: RecordingEntry;
   readonly all: readonly RecordingEntry[];
+  readonly collections: readonly Collection[];
   readonly channelName: string;
   /** The show or collection it belongs to, when that holds more. */
   readonly place: { readonly key: string; readonly name: string } | undefined;
@@ -39,6 +46,8 @@ const Detail = ({
   const { width } = useWindowDimensions();
   const now = useNow(30_000);
   const { play, protect, remove } = useRecordingActions(entry, () => undefined);
+  const move = useMoveToCollection(entry);
+  const [moving, setMoving] = useState(false);
   const rows = playRows(entry, now);
   const problem = problemLine(entry, all, now);
   const running = entry.state === "recording";
@@ -61,6 +70,8 @@ const Detail = ({
       ],
     );
   const [primary, ...others] = rows;
+  // Where it sits, as the way to move it; a failed recording sits nowhere (as on the web).
+  const movable = entry.state !== "failed" && collections.length > 0;
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 2 * em }}>
@@ -194,6 +205,18 @@ const Detail = ({
             onPress={() => router.push(groupHref(place.key))}
           />
         )}
+        {movable ? (
+          <ActionRow
+            icon="series"
+            title={
+              entry.group.collectionId === undefined
+                ? m.library_add_to_collection()
+                : m.library_move()
+            }
+            disabled={move.busy}
+            onPress={() => setMoving(true)}
+          />
+        ) : null}
         <ActionRow
           icon="lock"
           title={entry.protected ? m.library_unprotect() : m.library_protect()}
@@ -202,6 +225,21 @@ const Detail = ({
         />
         <ActionRow icon="delete" title={m.library_delete_ask()} tone="danger" onPress={askDelete} />
       </View>
+      {moving ? (
+        <PickerSheet
+          title={m.library_move_title()}
+          choices={moveChoices(entry, collections)}
+          selected={moveSelection(entry)}
+          onPick={(value) =>
+            move.moveTo(
+              value === "auto"
+                ? null
+                : (collections.find((collection) => collection.id === value) ?? null),
+            )
+          }
+          onClose={() => setMoving(false)}
+        />
+      ) : null}
     </ScrollView>
   );
 };
@@ -209,7 +247,8 @@ const Detail = ({
 /**
  * A recording's page on a phone (the web's recording page): its picture across the top, the
  * title, one quiet line, the problem when it has one, how far it is captured and watched, the
- * ways to watch, the description, then the show it belongs to, Protect and Delete.
+ * ways to watch, the description, then the show it belongs to, Move to a collection, Protect
+ * and Delete.
  */
 export const PhoneRecordingDetail = ({ id }: { readonly id: string }) => {
   const { colors } = useTheme();
@@ -234,6 +273,7 @@ export const PhoneRecordingDetail = ({ id }: { readonly id: string }) => {
       <Detail
         entry={entry}
         all={library.all}
+        collections={library.collections}
         channelName={library.names.get(entry.channelId) ?? ""}
         place={placeOf(entry, library.all, library.collections, labels)}
       />
