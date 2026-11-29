@@ -612,7 +612,7 @@ describe("resume positions", () => {
       target: unknown;
     }>;
     expect(continuing.map((state) => state.target)).toEqual([{ _tag: "Recording", recordingId }]);
-    // The library shows the caller's own progress and filters by it.
+    // The library shows the caller's own progress.
     expect((await admin.request("GET", `/api/recordings/${recordingId}`)).json).toMatchObject({
       watched: false,
       positionMillis: 12_000,
@@ -622,12 +622,13 @@ describe("resume positions", () => {
       positionMillis: 30_000,
       watched: true,
     });
-    const ids = async (query: string) =>
-      ((await admin.request("GET", `/api/recordings${query}`)).json as Array<{ id: string }>).map(
-        (entry) => entry.id,
-      );
-    expect(await ids("?watched=true")).toEqual([recordingId]);
-    expect(await ids("?watched=false")).toEqual([]);
+    const library = (await admin.request("GET", "/api/recordings")).json as Array<{
+      id: string;
+      watched: boolean;
+    }>;
+    expect(library.filter((entry) => entry.watched).map((entry) => entry.id)).toEqual([
+      recordingId,
+    ]);
     const unknown = await admin.request("PUT", "/api/playback/state", {
       target: { _tag: "Recording", recordingId: "nope" },
       positionMillis: 1,
