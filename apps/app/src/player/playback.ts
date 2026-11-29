@@ -242,7 +242,7 @@ export const networkKindFor = (connectionType: string | undefined): NetworkKind 
 /**
  * The playback session request for a target over `network`, with what the device can play
  * (`deviceCapabilities` probes it natively; assumed without the probe) and the audio language
- * it prefers ("" for the first track: none asked for).
+ * it prefers (`null` for the first track: none asked for).
  */
 export const sessionRequest = (
   target: PlayTarget,

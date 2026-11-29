@@ -103,7 +103,6 @@ export interface RecordingRemoval {
   readonly rerun?: "stop" | undefined;
 }
 
-/** Filters for the library list. */
 /** The caller's playback state of a recording, as library entries show it. */
 interface Progress {
   readonly watched: boolean;

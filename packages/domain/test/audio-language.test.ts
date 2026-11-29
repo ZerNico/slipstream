@@ -36,6 +36,8 @@ describe("languageKey", () => {
       "mis",
       "qaa",
       "qad",
+      "qbc",
+      "qtz",
       "x",
       "deutsch",
       "1",

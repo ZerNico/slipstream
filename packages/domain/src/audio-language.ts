@@ -67,7 +67,7 @@ const toKey: ReadonlyMap<string, string> = new Map(
 );
 
 /** Codes that name no language: undetermined, multiple, none, uncoded, reserved for local use. */
-const noLanguage = /^(?:und|mul|zxx|mis|qa[a-t][a-z]?)$/u;
+const noLanguage = /^(?:und|mul|zxx|mis|q[a-t][a-z])$/u;
 
 /**
  * One key per language, whatever the spelling: "deu", "ger", "de", "DE" and "de-AT" are "de".

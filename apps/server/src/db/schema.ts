@@ -230,7 +230,6 @@ export const sourceStreams = table(
     lastSeenAt: millis().notNull(),
     /** The refresh that first listed it; with `sources.reviewed_at` it tells new streams. */
     firstSeenAt: millis().notNull().default(0),
-    /** Set aside by an admin: never offered as new, never added automatically. */
   },
   (t) => [
     uniqueIndex("source_streams_upstream_unique").on(t.sourceId, t.upstreamId),
