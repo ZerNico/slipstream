@@ -195,6 +195,17 @@ waits for the converter. A converted audio track is the only audio track of its 
 plays only the first track of a muxed stream anyway); picking another language is a session
 update, and another variant.
 
+**Audio language.** Each device keeps an audio language preference (App language, the default;
+Original, the first track; or a language), and sessions ask for it as `audioLanguage`. Codes
+match in any spelling (`languageKey` in the domain: "de", "deu" and "ger" are one language);
+without a match the first track plays. A player that switches a stream's tracks itself (the
+app's ExoPlayer, `audioTrackSelection`) gets every track, Direct, and picks the language
+client-side; the player's audio button still overrides it. For one that plays only the first
+track (hls.js), a wanted language that is not the first comes alone: the `track-N` variant
+copies that one track (no encoding, `remux` with the reason `audioLanguage`), and a converted
+sound or picture keeps only the chosen track too. A session answer lists the stream's languages
+when there are several (`audioLanguages`); the players offer the choice only then.
+
 Playback sessions hand out signed playlist URLs bound to the sign-in and to a time window. Like
 Plex's and Jellyfin's stream URLs they have no expiry of their own: every playlist request checks
 the sign-in and what its user may see, every segment request the sign-in, so a player keeps one

@@ -36,7 +36,8 @@ export type TranscodeReasonCode =
   | "bandwidth"
   | "requestedQuality"
   | "catchUpPassthrough"
-  | "mobileData";
+  | "mobileData"
+  | "audioLanguage";
 
 const transcodeReasonKeys = {
   containerUnsupported: "transcode_reason_containerUnsupported",
@@ -48,6 +49,7 @@ const transcodeReasonKeys = {
   requestedQuality: "transcode_reason_requestedQuality",
   catchUpPassthrough: "transcode_reason_catchUpPassthrough",
   mobileData: "transcode_reason_mobileData",
+  audioLanguage: "transcode_reason_audioLanguage",
 } as const satisfies Record<TranscodeReasonCode, MessageKey>;
 
 /**

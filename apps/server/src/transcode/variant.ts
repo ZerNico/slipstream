@@ -7,6 +7,7 @@
  * plays the original segments.
  *
  *     copy_aac-0-2-192                          video copied, audio track 0 to stereo AAC 192k
+ *     copy_track-1                              video copied, only audio track 1 (copied)
  *     h264-qsv-cqp-4000-1280-720-50000-field_copy  video to 720p50 H.264 on Quick Sync
  */
 import type {
@@ -54,14 +55,21 @@ const audioName = (audio: AudioPlan): string => {
       return "none";
     case "Copy":
       return "copy";
+    case "CopyTrack":
+      return `track-${audio.trackIndex}`;
     case "Encode":
       return [audio.codec, audio.trackIndex, audio.channels, audio.bitrateKbps].join("-");
   }
 };
 
-/** Whether a plan converts anything per segment (direct and remux plans do not). */
+/**
+ * Whether a plan changes anything per segment: it converts a track, or keeps only one audio
+ * track (direct plans and plain repackaging do not).
+ */
 export const converts = (variant: Variant): boolean =>
-  variant.video._tag === "Encode" || variant.audio._tag === "Encode";
+  variant.video._tag === "Encode" ||
+  variant.audio._tag === "Encode" ||
+  variant.audio._tag === "CopyTrack";
 
 /** The variant name of a plan; `undefined` when it converts nothing. */
 export const variantName = (plan: Pick<TranscodePlan, "video" | "audio">): string | undefined =>
@@ -115,6 +123,8 @@ const parseAudio = (text: string): AudioPlan | undefined => {
   if (text === "none") return { _tag: "None" };
   // A copied audio keeps every track; the index only matters for a converted one.
   if (text === "copy") return { _tag: "Copy", trackIndex: 0 };
+  const picked = /^track-(\d{1,3})$/u.exec(text)?.[1];
+  if (picked !== undefined) return { _tag: "CopyTrack", trackIndex: Number(picked) };
   const [codec, track, channels, kbps, ...rest] = text.split("-");
   const trackIndex = int(track, 0);
   const count = int(channels, 1);

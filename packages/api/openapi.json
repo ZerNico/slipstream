@@ -8520,6 +8520,12 @@
           },
           "startAt": {
             "type": "string"
+          },
+          "audioLanguages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -8553,7 +8559,8 @@
                 "bandwidth",
                 "requestedQuality",
                 "catchUpPassthrough",
-                "mobileData"
+                "mobileData",
+                "audioLanguage"
               ]
             }
           },
@@ -8606,6 +8613,27 @@
                 "type": "string",
                 "enum": [
                   "Copy"
+                ]
+              },
+              "trackIndex": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "_tag",
+              "trackIndex"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "CopyTrack"
                 ]
               },
               "trackIndex": {
@@ -8989,6 +9017,9 @@
             "type": "boolean"
           },
           "canDeinterlace": {
+            "type": "boolean"
+          },
+          "audioTrackSelection": {
             "type": "boolean"
           },
           "maxBitrateKbps": {

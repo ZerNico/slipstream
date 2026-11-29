@@ -1,5 +1,6 @@
 export * from "./airing.ts";
 export * from "./artwork.ts";
+export * from "./audio-language.ts";
 export * from "./capture.ts";
 export * from "./category.ts";
 export * from "./channel-match.ts";

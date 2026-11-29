@@ -222,6 +222,10 @@ export const segmentArgs = (job: SegmentJob): Array<string> => {
       maps.push("-map", "0:a?");
       codecs.push("-c:a", "copy");
       break;
+    case "CopyTrack":
+      maps.push("-map", `0:a:${audio.trackIndex}`);
+      codecs.push("-c:a", "copy");
+      break;
     case "Encode": {
       const window =
         job.probe.audio === undefined ? undefined : audioWindow(job.probe.audio, audioFromLookback);

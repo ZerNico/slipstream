@@ -52,6 +52,12 @@ export const MediaCapabilities = Schema.Struct({
   audioPassthrough: Schema.Array(Schema.String),
   hdr: Schema.Boolean,
   canDeinterlace: Schema.Boolean,
+  /**
+   * The player switches between the audio tracks of one stream itself (ExoPlayer). Without it
+   * (hls.js plays only the first track of a muxed stream) a wanted language that is not the
+   * first track comes as the only one.
+   */
+  audioTrackSelection: Schema.optionalKey(Schema.Boolean),
   maxBitrateKbps: Schema.optionalKey(PositiveInt),
 }).annotate({ identifier: "MediaCapabilities" });
 export type MediaCapabilities = typeof MediaCapabilities.Type;
@@ -63,7 +69,8 @@ export type TranscodeDecision = typeof TranscodeDecision.Type;
 /**
  * Why a session is not played directly. `catchUpPassthrough`: surround sound passed through to a
  * receiver cannot be sped up, so catch-up converts it to stereo. `mobileData`: the automatic
- * quality for a phone on cellular capped the bitrate.
+ * quality for a phone on cellular capped the bitrate. `audioLanguage`: the wanted language is not
+ * the stream's first track and the player plays only the first, so the server sends it alone.
  */
 export const TranscodeReason = Schema.Literals([
   "containerUnsupported",
@@ -75,6 +82,7 @@ export const TranscodeReason = Schema.Literals([
   "requestedQuality",
   "catchUpPassthrough",
   "mobileData",
+  "audioLanguage",
 ]);
 export type TranscodeReason = typeof TranscodeReason.Type;
 

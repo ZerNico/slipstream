@@ -41,7 +41,11 @@ export const PlaybackSessionRequest = Schema.Struct({
   measuredKbps: Schema.optionalKey(MeasuredKbps),
   /** Playback speed; above 1 while catching up (surround passthrough then turns stereo). */
   playbackRate: Schema.optionalKey(PlaybackRate),
-  /** Preferred audio language as the guide reports it, e.g. "deu". */
+  /**
+   * Preferred audio language, in any spelling of ISO 639-1 or 639-2 ("de", "deu", "ger"); "" for
+   * the stream's first track. A player that switches tracks itself (`audioTrackSelection`) gets
+   * every track and picks this one; another gets this one alone when it is not the first.
+   */
   audioLanguage: Schema.optionalKey(Schema.String),
   /**
    * A live session the player starts behind the live edge (from the start of the rewind buffer,
@@ -62,6 +66,7 @@ export const PlaybackSessionUpdate = Schema.Struct({
   network: Schema.optionalKey(NetworkKind),
   measuredKbps: Schema.optionalKey(MeasuredKbps),
   playbackRate: Schema.optionalKey(PlaybackRate),
+  /** Another preferred audio language; "" for the first track again. */
   audioLanguage: Schema.optionalKey(Schema.String),
 }).annotate({ identifier: "PlaybackSessionUpdate" });
 export type PlaybackSessionUpdate = typeof PlaybackSessionUpdate.Type;
@@ -83,6 +88,11 @@ export const PlaybackSession = Schema.Struct({
   plan: Schema.optionalKey(TranscodePlan),
   /** Where playback should start: the resume position, or the programme start for start over. */
   startAt: Schema.optionalKey(Instant),
+  /**
+   * The languages of the stream's audio tracks (ISO 639-1 where there is one, `languageKey`),
+   * in stream order, when it has more than one; a player offers the audio language only then.
+   */
+  audioLanguages: Schema.optionalKey(Schema.Array(Schema.String)),
 }).annotate({ identifier: "PlaybackSession" });
 export type PlaybackSession = typeof PlaybackSession.Type;
 

@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { audioTrackFor } from "./audio-language.ts";
 import {
   type AudioTrack,
   Encoder,
@@ -320,10 +321,14 @@ export const VideoPlan = Schema.TaggedUnion({
 }).annotate({ identifier: "VideoPlan" });
 export type VideoPlan = typeof VideoPlan.Type;
 
-/** What happens to the chosen audio track. */
+/**
+ * What happens to the chosen audio track. `Copy` keeps every track as it is; `CopyTrack` keeps
+ * only the chosen one, unchanged, for a player that plays only a stream's first track.
+ */
 export const AudioPlan = Schema.TaggedUnion({
   None: {},
   Copy: { trackIndex: Schema.Int },
+  CopyTrack: { trackIndex: Schema.Int },
   Encode: {
     trackIndex: Schema.Int,
     codec: Schema.Literal("aac"),
@@ -440,18 +445,20 @@ export const typicalBitrateKbps = (height: number): number =>
 const hasCodec = (list: ReadonlyArray<string>, codec: string): boolean =>
   list.some((candidate) => normaliseCodec(candidate) === normaliseCodec(codec));
 
-/** Picks the audio track in the wanted language, otherwise the first one. */
+/**
+ * Picks the audio track in the wanted language, otherwise the first one. Any spelling of a
+ * language matches ("de", "deu" and "ger" are the same; `languageKey`).
+ */
 const chooseAudio = (
   tracks: ReadonlyArray<AudioTrack>,
   language: string | undefined,
 ): { readonly track: AudioTrack; readonly index: number } | undefined => {
-  const wanted =
-    language === undefined
-      ? -1
-      : tracks.findIndex((track) => track.language?.toLowerCase() === language.toLowerCase());
-  const index = wanted >= 0 ? wanted : 0;
-  const track = tracks[index];
-  return track === undefined ? undefined : { track, index };
+  const index = audioTrackFor(
+    tracks.map((track) => track.language),
+    language,
+  );
+  const track = index === undefined ? undefined : tracks[index];
+  return index === undefined || track === undefined ? undefined : { track, index };
 };
 
 /** Bitrate of stereo AAC when audio is converted (AAC-LC, 48 kHz, surround downmixed). */
@@ -470,6 +477,16 @@ const pickEncoder = (
   return { encoder: found.encoder, rateControl: rateControl ?? "cqp" };
 };
 
+/**
+ * How a playable audio track reaches the player: every track as it is, unless the chosen one is
+ * not the first and the player plays only the first (no `audioTrackSelection`, hls.js): then
+ * the chosen one alone, copied, which costs the server a repackaging and no encoding.
+ */
+const copiedAudio = (index: number, capabilities: MediaCapabilities): AudioPlan =>
+  index > 0 && capabilities.audioTrackSelection !== true
+    ? { _tag: "CopyTrack", trackIndex: index }
+    : { _tag: "Copy", trackIndex: index };
+
 const even = (value: number): number => Math.max(2, Math.round(value / 2) * 2);
 
 /** Everything the decision reads. */
@@ -481,7 +498,7 @@ export interface TranscodeContext {
   readonly measuredKbps?: number | undefined;
   /** Playback speed; above 1 while catching up. */
   readonly playbackRate?: number | undefined;
-  /** Preferred audio language (ISO 639 code as the guide and ffprobe report it). */
+  /** Preferred audio language: an ISO 639-1 or 639-2 code ("de", "deu", "ger"); "" for none. */
   readonly audioLanguage?: string | undefined;
   readonly hardware: HardwareCaps;
 }
@@ -519,7 +536,8 @@ export const decideTranscode = (context: TranscodeContext): TranscodePlan => {
           ? undefined
           : "audioCodecUnsupported";
     if (audioReason === undefined) {
-      audio = { _tag: "Copy", trackIndex: index };
+      audio = copiedAudio(index, capabilities);
+      if (audio._tag === "CopyTrack") reasons.push("audioLanguage");
       audioKbps = track.bitrateKbps ?? assumedCopiedAudioKbps;
     } else {
       reasons.push(audioReason);
@@ -601,7 +619,7 @@ export const decideTranscode = (context: TranscodeContext): TranscodePlan => {
       ? "video"
       : audio._tag === "Encode"
         ? "audio"
-        : repackage
+        : repackage || audio._tag === "CopyTrack"
           ? "remux"
           : "direct";
   return {
@@ -643,7 +661,7 @@ export const withOriginalVideo = (plan: TranscodePlan): TranscodePlan | undefine
     decision:
       plan.audio._tag === "Encode"
         ? "audio"
-        : reasons.includes("containerUnsupported")
+        : reasons.includes("containerUnsupported") || plan.audio._tag === "CopyTrack"
           ? "remux"
           : "direct",
     reasons,

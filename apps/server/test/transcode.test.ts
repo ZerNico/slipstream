@@ -56,6 +56,17 @@ describe("conversion variants", () => {
     expect(parseVariant(name)).toEqual(variant);
   });
 
+  it("names a plan that keeps one audio track alone, copied", () => {
+    const variant: Variant = {
+      video: { _tag: "Copy" },
+      audio: { _tag: "CopyTrack", trackIndex: 1 },
+    };
+    expect(variantName(variant)).toBe("copy_track-1");
+    expect(parseVariant("copy_track-1")).toEqual(variant);
+    const picture: Variant = { ...field720p, audio: { _tag: "CopyTrack", trackIndex: 2 } };
+    expect(parseVariant(variantName(picture) ?? "")).toEqual(picture);
+  });
+
   it("has no variant for a plan that converts nothing", () => {
     expect(variantName({ video: { _tag: "Copy" }, audio: { _tag: "Copy", trackIndex: 0 } })).toBe(
       undefined,
@@ -73,6 +84,9 @@ describe("conversion variants", () => {
       "h264-gpu-vbr-1-2-2-25000-p_copy",
       "h264-software-vbr-0-2-2-25000-p_copy",
       "copy_aac-00-2-192",
+      "copy_track-01",
+      "copy_track-x",
+      "copy_track-1-2",
     ]) {
       expect(parseVariant(name)).toBeUndefined();
     }
@@ -158,6 +172,17 @@ describe("segment conversion arguments", () => {
       job({ variant: { video: { _tag: "Copy" }, audio: { ...aacStereo, trackIndex: 1 } } }),
     );
     expect(flag(args, "-filter_complex")).toContain("[1:a:1]");
+  });
+
+  it("keeps only the chosen audio track, copied, from the segment alone", () => {
+    const args = segmentArgs(
+      job({ variant: { video: { _tag: "Copy" }, audio: { _tag: "CopyTrack", trackIndex: 1 } } }),
+    );
+    expect(args.filter((_, index) => args[index - 1] === "-i")).toEqual(["/data/cap/12.ts"]);
+    expect(args).not.toContain("-filter_complex");
+    expect(args.filter((_, index) => args[index - 1] === "-map")).toEqual(["0:v:0?", "0:a:1"]);
+    expect(flag(args, "-c:v")).toBe("copy");
+    expect(flag(args, "-c:a")).toBe("copy");
   });
 
   it("deinterlaces to one frame per field, scales and encodes with x264, keeping all audio", () => {

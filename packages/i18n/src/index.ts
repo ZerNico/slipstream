@@ -41,6 +41,7 @@ export {
 export { keepBufferLabel, keepRunningLabel } from "./live-keep-text.ts";
 export { pictureConversionsLabel } from "./picture-conversions-text.ts";
 export { decisionText, deliveryText } from "./delivery-text.ts";
+export { audioLanguageLabel } from "./audio-language-text.ts";
 export { deviceQualityLabel, householdDefaultHintText, qualityLabel } from "./quality-text.ts";
 export { sourceFailureReasonText, sourceKindText, sourceProblemTexts } from "./source-text.ts";
 export {

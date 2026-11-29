@@ -41,6 +41,7 @@ import {
 } from "@slipstream/api";
 import { probe } from "@slipstream/recorder";
 import {
+  audioLanguagesOf,
   ChannelId,
   decideTranscode,
   type Instant,
@@ -141,6 +142,8 @@ interface OpenSession {
 interface Decision {
   readonly plan?: TranscodePlan;
   readonly variant?: string;
+  /** The stream's audio languages when it has more than one (`audioLanguagesOf`). */
+  readonly audioLanguages?: readonly string[];
 }
 
 /** How long a new live session waits for the first segment of a channel never captured before. */
@@ -457,6 +460,8 @@ const makePlayback = Effect.gen(function* () {
   ) =>
     Effect.gen(function* () {
       if (stream === undefined) return {} satisfies Decision;
+      const languages = audioLanguagesOf(stream.audio.map((track) => track.language));
+      const known: Decision = languages === undefined ? {} : { audioLanguages: languages };
       const planned: TranscodePlan = decideTranscode({
         stream,
         capabilities: request.capabilities,
@@ -487,7 +492,7 @@ const makePlayback = Effect.gen(function* () {
         yield* Effect.logInfo("Serving the original segments").pipe(
           Effect.annotateLogs({ wanted: plan.decision, reasons: plan.reasons.join(",") }),
         );
-        return {} satisfies Decision;
+        return known satisfies Decision;
       }
       if (plan.video._tag === "Encode") yield* transcoder.touchVideo(key);
       if (variant !== undefined) {
@@ -495,7 +500,9 @@ const makePlayback = Effect.gen(function* () {
           Effect.annotateLogs({ channelId, variant, reasons: plan.reasons.join(",") }),
         );
       }
-      return (variant === undefined ? { plan } : { plan, variant }) satisfies Decision;
+      return (
+        variant === undefined ? { ...known, plan } : { ...known, plan, variant }
+      ) satisfies Decision;
     });
 
   const respond = (id: string, session: OpenSession): PlaybackSession => ({
@@ -503,6 +510,9 @@ const makePlayback = Effect.gen(function* () {
     playlistUrl: session.playlistUrl,
     ...(session.decision.plan === undefined ? {} : { plan: session.decision.plan }),
     ...(session.startAt === undefined ? {} : { startAt: session.startAt }),
+    ...(session.decision.audioLanguages === undefined
+      ? {}
+      : { audioLanguages: session.decision.audioLanguages }),
   });
 
   /**

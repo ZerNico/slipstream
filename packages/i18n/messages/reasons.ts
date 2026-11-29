@@ -36,6 +36,7 @@ export const reasons = defineArea({
     transcode_reason_requestedQuality: "you picked a lower quality",
     transcode_reason_catchUpPassthrough: "surround sound can't be sped up",
     transcode_reason_mobileData: "mobile data",
+    transcode_reason_audioLanguage: "the language you prefer isn't the first sound track",
 
     // Where a picture comes from: the artwork's source badge
     artwork_source_guide: "Image from the guide",
@@ -82,6 +83,7 @@ export const reasons = defineArea({
     transcode_reason_requestedQuality: "du eine niedrigere Qualität gewählt hast",
     transcode_reason_catchUpPassthrough: "Surround-Ton sich nicht beschleunigen lässt",
     transcode_reason_mobileData: "mobile Daten genutzt werden",
+    transcode_reason_audioLanguage: "deine bevorzugte Sprache nicht die erste Tonspur ist",
 
     // Where a picture comes from: the artwork's source badge
     artwork_source_guide: "Bild aus den Programmdaten",

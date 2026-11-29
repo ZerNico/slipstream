@@ -209,7 +209,97 @@ describe("decideTranscode: other paths", () => {
       },
       audioLanguage: "ENG",
     });
-    expect(plan.audio).toEqual({ _tag: "Copy", trackIndex: 1 });
+    // hls.js plays only the first track: the wanted one comes alone, copied.
+    expect(plan.audio).toEqual({ _tag: "CopyTrack", trackIndex: 1 });
+    expect(plan.decision).toBe("remux");
+    expect(plan.reasons).toEqual(["audioLanguage"]);
+  });
+
+  it("matches any spelling of the wanted language", () => {
+    const tracks = {
+      ...dvbHd,
+      audio: [
+        { codec: "aac", language: "eng" },
+        { codec: "aac", language: "ger" },
+      ],
+    };
+    for (const wanted of ["de", "deu", "ger", "DE", "de-AT"]) {
+      expect(decide({ stream: tracks, audioLanguage: wanted }).audio).toEqual({
+        _tag: "CopyTrack",
+        trackIndex: 1,
+      });
+    }
+  });
+
+  it("keeps every track for a player that picks the language itself", () => {
+    const plan = decide({
+      stream: {
+        ...dvbHd,
+        audio: [
+          { codec: "aac", language: "deu" },
+          { codec: "aac", language: "eng" },
+        ],
+      },
+      capabilities: { ...phone, audioTrackSelection: true },
+      audioLanguage: "en",
+    });
+    expect(plan).toMatchObject({
+      decision: "direct",
+      reasons: [],
+      audio: { _tag: "Copy", trackIndex: 1 },
+    });
+  });
+
+  it("plays the stream as it is when the first track is the wanted one, or none matches", () => {
+    const stream = {
+      ...dvbHd,
+      audio: [
+        { codec: "aac", language: "deu" },
+        { codec: "aac", language: "eng" },
+      ],
+    };
+    for (const audioLanguage of ["de", "fr", "", undefined]) {
+      expect(decide({ stream, audioLanguage })).toMatchObject({
+        decision: "direct",
+        audio: { _tag: "Copy", trackIndex: 0 },
+      });
+    }
+  });
+
+  it("converts the wanted track alone when its sound needs converting", () => {
+    const plan = decide({
+      stream: {
+        ...dvbHd,
+        audio: [
+          { codec: "aac", language: "deu" },
+          { codec: "mp2", language: "eng" },
+        ],
+      },
+      audioLanguage: "en",
+    });
+    expect(plan.decision).toBe("audio");
+    expect(plan.audio).toMatchObject({ _tag: "Encode", trackIndex: 1 });
+  });
+
+  it("keeps the wanted track alone under a converted picture", () => {
+    const plan = decide({
+      stream: {
+        ...dvbHd,
+        audio: [
+          { codec: "aac", language: "deu" },
+          { codec: "aac", language: "eng" },
+        ],
+      },
+      quality: { _tag: "Bitrate", kbps: 2000 },
+      audioLanguage: "eng",
+    });
+    expect(plan.decision).toBe("video");
+    expect(plan.audio).toEqual({ _tag: "CopyTrack", trackIndex: 1 });
+    expect(withOriginalVideo(plan)).toMatchObject({
+      decision: "remux",
+      reasons: ["audioLanguage"],
+      audio: { _tag: "CopyTrack", trackIndex: 1 },
+    });
   });
 
   it("only repackages an imported Matroska file", () => {

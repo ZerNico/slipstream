@@ -319,6 +319,95 @@ describe("live and range playlists", () => {
     expect((await admin.request("DELETE", `/api/playback/sessions/${live.id}`)).status).toBe(204);
   });
 
+  it("plays the wanted audio language: alone for a browser, among all for a player that picks", async () => {
+    const channel = await admin.request("POST", "/api/channels", {
+      name: "Bilingual",
+      favourite: false,
+      hidden: false,
+    });
+    const bilingualId = (channel.json as { id: string }).id;
+    const directory = join(server.root, "data", "capture-bilingual");
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, "seg-0.ts"), Buffer.alloc(segmentBytes, 3));
+    await server.run(
+      Effect.gen(function* () {
+        yield* server.db.write.insert(captures).values({
+          id: "capture-bilingual",
+          channelId: bilingualId,
+          sourceStreamId: "stream-bilingual",
+          streamInfo: storeStreamInfo({
+            container: "mpegts",
+            audio: [
+              { codec: "aac", channels: 2, language: "eng" },
+              { codec: "aac", channels: 2, language: "ger" },
+            ],
+            probedAt: DateTime.makeUnsafe(0),
+          }),
+          startedAt: Date.now() - 6000,
+          state: "running",
+          stats: { bytes: segmentBytes, segments: 1, reconnects: 0 },
+          directory,
+        });
+        yield* server.db.write.insert(segments).values({
+          captureId: "capture-bilingual",
+          sequence: 0,
+          runId: "run-bilingual",
+          startMs: Date.now() - 6000,
+          durationMs: 6000,
+          bytes: segmentBytes,
+          path: "seg-0.ts",
+        });
+      }),
+    );
+    interface Answer {
+      readonly id: string;
+      readonly playlistUrl: string;
+      readonly plan?: { decision: string; reasons: string[]; audio: unknown };
+      readonly audioLanguages?: string[];
+    }
+    const open = async (extra: object) => {
+      const created = await admin.request("POST", "/api/playback/sessions", {
+        source: { _tag: "Live", channelId: bilingualId },
+        capabilities,
+        quality: { _tag: "Auto" },
+        ...extra,
+      });
+      expect(created.status).toBe(200);
+      return created.json as Answer;
+    };
+
+    // A browser plays only the first track: the German one ("ger") comes alone for "de" (a
+    // radio stream here, so no picture: `none`).
+    const browser = await open({ audioLanguage: "de" });
+    expect(browser.audioLanguages).toEqual(["en", "de"]);
+    expect(browser.plan).toMatchObject({
+      decision: "remux",
+      reasons: ["audioLanguage"],
+      audio: { _tag: "CopyTrack", trackIndex: 1 },
+    });
+    expect(browser.playlistUrl).toContain("/none_track-1.m3u8?");
+    // Back to the first track: the stored segments again.
+    const original = await admin.request("PATCH", `/api/playback/sessions/${browser.id}`, {
+      audioLanguage: "",
+    });
+    expect(original.status).toBe(200);
+    const back = original.json as Answer;
+    expect(back.plan).toMatchObject({ decision: "direct", audio: { _tag: "Copy", trackIndex: 0 } });
+    expect(back.playlistUrl).toContain(`/hls/live/${bilingualId}.m3u8?`);
+    expect((await admin.request("DELETE", `/api/playback/sessions/${browser.id}`)).status).toBe(
+      204,
+    );
+
+    // A player that switches tracks itself gets them all and picks German itself.
+    const app = await open({
+      capabilities: { ...capabilities, audioTrackSelection: true },
+      audioLanguage: "deu",
+    });
+    expect(app.plan).toMatchObject({ decision: "direct", audio: { _tag: "Copy", trackIndex: 1 } });
+    expect(app.playlistUrl).toContain(`/hls/live/${bilingualId}.m3u8?`);
+    expect((await admin.request("DELETE", `/api/playback/sessions/${app.id}`)).status).toBe(204);
+  });
+
   it("answers at once when no capture can start for a channel never captured", async () => {
     const channel = await admin.request("POST", "/api/channels", {
       name: "Nowhere",
