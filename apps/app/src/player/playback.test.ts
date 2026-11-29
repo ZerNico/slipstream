@@ -6,7 +6,7 @@ import {
   RangeNotCaptured,
   StreamLimitReached,
 } from "@slipstream/api";
-import { type ChannelId, HOUR, MINUTE } from "@slipstream/domain";
+import { type ChannelId, HOUR, MINUTE, type PlaybackRung } from "@slipstream/domain";
 import { DateTime, Effect, Exit, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { recording } from "../../tests/fixtures.ts";
@@ -17,9 +17,11 @@ import {
   playerParams,
   positionForInstant,
   programmePlayTarget,
+  rungOfTrack,
   samePlaylist,
   sessionFailure,
   sessionRequest,
+  startBitrate,
   type PickedProgramme,
   type PlayTarget,
 } from "./playback.ts";
@@ -48,12 +50,46 @@ describe("player params", () => {
 });
 
 describe("samePlaylist", () => {
-  it("tells another token for the same playlist from another conversion of the stream", () => {
-    const live = "https://tv.example/hls/live/ch1.m3u8?session=s&token=a";
-    expect(samePlaylist(live, "https://tv.example/hls/live/ch1.m3u8?session=s&token=b")).toBe(true);
+  it("tells another token for the same ladder from another ladder of the stream", () => {
+    const live = "https://tv.example/hls/live/ch1/ladder-a1.m3u8?session=s&token=a";
     expect(
-      samePlaylist(live, "https://tv.example/hls/live/ch1/copy_aac-0-2-192.m3u8?session=s&token=b"),
+      samePlaylist(live, "https://tv.example/hls/live/ch1/ladder-a1.m3u8?session=s&token=b"),
+    ).toBe(true);
+    expect(
+      samePlaylist(live, "https://tv.example/hls/live/ch1/ladder-b2.m3u8?session=s&token=b"),
     ).toBe(false);
+  });
+});
+
+/** A rung of the original declaring `bandwidthKbps`. */
+const rung = (bandwidthKbps: number): PlaybackRung => ({
+  plan: {
+    decision: "direct",
+    reasons: [],
+    quality: "original",
+    video: { _tag: "Copy" },
+    audio: { _tag: "Copy", trackIndex: 0 },
+  },
+  bandwidthKbps,
+  averageBandwidthKbps: bandwidthKbps,
+});
+
+describe("the adaptive ladder in Media3", () => {
+  const rungs = [rung(15_000), rung(7700), rung(3800)];
+
+  it("starts with an estimate that lets the first rung through Media3's 70 % share", () => {
+    const estimate = startBitrate(rungs) ?? 0;
+    expect(estimate * 0.7).toBeGreaterThan(15_000_000);
+    // Not so far above that a lower-bandwidth device would start beyond its means for long.
+    expect(estimate * 0.7).toBeLessThan(16_000_000);
+    expect(startBitrate(undefined)).toBeUndefined();
+  });
+
+  it("finds the rung playing by its variant's place in the playlist", () => {
+    expect(rungOfTrack(rungs, "1")).toBe(rungs[1]);
+    expect(rungOfTrack(rungs, undefined)).toBeUndefined();
+    expect(rungOfTrack(rungs.slice(0, 1), undefined)).toBe(rungs[0]);
+    expect(rungOfTrack(undefined, "0")).toBeUndefined();
   });
 });
 

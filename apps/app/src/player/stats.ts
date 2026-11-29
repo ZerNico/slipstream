@@ -1,4 +1,4 @@
-import { deliveryOf, type TranscodePlan } from "@slipstream/domain";
+import { deliveryOf, type PlaybackRung } from "@slipstream/domain";
 import { deliveryText, m } from "@slipstream/i18n";
 
 /*
@@ -22,8 +22,8 @@ export interface StatsSample {
   /** The picture's size as decoded (`onLoad`'s natural size). */
   readonly videoSize: { readonly width: number; readonly height: number } | undefined;
   readonly tracks: readonly StatsVideoTrack[];
-  /** The session's plan: how the server delivers the stream. */
-  readonly plan: TranscodePlan | undefined;
+  /** The rung of the session's ladder playing (`rungOfTrack`): how the server delivers it. */
+  readonly rung: PlaybackRung | undefined;
   /** The player's bandwidth estimate, bits per second (`onBandwidthUpdate`). */
   readonly networkBitrate: number | undefined;
   /** Where playback is and how far the player has loaded, in seconds (`onProgress`). */
@@ -38,9 +38,19 @@ export type StatsRow = readonly [label: string, value: string];
 const positive = (value: number | undefined): number | undefined =>
   value !== undefined && Number.isFinite(value) && value > 0 ? value : undefined;
 
-/** The track playing: the selected one, else the only one. */
-const playingTrack = (tracks: readonly StatsVideoTrack[]): StatsVideoTrack | undefined =>
-  tracks.find((track) => track.selected === true) ?? (tracks.length === 1 ? tracks[0] : undefined);
+/**
+ * The track playing: the rung's (by the bandwidth it declares; Media3 marks every track of an
+ * adaptive selection selected), else the selected one, else the only one.
+ */
+const playingTrack = (
+  tracks: readonly StatsVideoTrack[],
+  rung: PlaybackRung | undefined,
+): StatsVideoTrack | undefined =>
+  (rung === undefined
+    ? undefined
+    : tracks.find((track) => track.bitrate === rung.bandwidthKbps * 1000)) ??
+  tracks.find((track) => track.selected === true) ??
+  (tracks.length === 1 ? tracks[0] : undefined);
 
 /** Seconds loaded ahead of the playhead, never below zero. */
 const bufferAhead = (position: StatsSample["position"]): number | undefined => {
@@ -50,7 +60,7 @@ const bufferAhead = (position: StatsSample["position"]): number | undefined => {
 
 /** The rows the stats show, in the web's order; what the player does not know stays out. */
 export const statsRows = (sample: StatsSample): readonly StatsRow[] => {
-  const track = playingTrack(sample.tracks);
+  const track = playingTrack(sample.tracks, sample.rung);
   const width = positive(sample.videoSize?.width) ?? positive(track?.width);
   const height = positive(sample.videoSize?.height) ?? positive(track?.height);
   const rows: StatsRow[] = [];
@@ -60,7 +70,7 @@ export const statsRows = (sample: StatsSample): readonly StatsRow[] => {
   if (track?.codecs !== undefined && track.codecs.length > 0) {
     rows.push([m.player_stats_codecs(), track.codecs]);
   }
-  rows.push([m.player_stats_delivery(), deliveryText(deliveryOf(sample.plan))]);
+  rows.push([m.player_stats_delivery(), deliveryText(deliveryOf(sample.rung?.plan))]);
   const stream = positive(track?.bitrate);
   if (stream !== undefined) {
     rows.push([m.player_stats_stream(), m.player_stats_kbps({ kbps: Math.round(stream / 1000) })]);

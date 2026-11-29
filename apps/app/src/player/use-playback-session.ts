@@ -10,6 +10,7 @@ import {
   samePlaylist,
   networkKindFor,
   sessionRequest,
+  startBitrate,
   startSession,
   type PlayTarget,
   type SessionFailure,
@@ -23,8 +24,13 @@ export interface ReadySession {
   readonly uri: string;
   /** Resume or start-over instant (epoch ms), when the server named one. */
   readonly startAt: number | undefined;
-  /** How the server delivers the stream (the playback stats); a quality change replaces it. */
-  readonly plan: PlaybackSession["plan"];
+  /**
+   * The session's ladder, best first (the playback stats find the rung playing in it); another
+   * playlist replaces it.
+   */
+  readonly rungs: PlaybackSession["rungs"];
+  /** The bandwidth estimate the player starts with (`startBitrate`), fixed with `uri`. */
+  readonly startBitrate: number | undefined;
   /** The stream's audio languages when it has more than one: Options offers the choice then. */
   readonly audioLanguages: PlaybackSession["audioLanguages"];
 }
@@ -43,6 +49,14 @@ const currentNetwork = (): Promise<NetworkKind> =>
   );
 
 const unexpected: SessionState = { _tag: "Failed", failure: { _tag: "Other" } };
+
+/** A ready session playing another playlist: its URL, ladder and start estimate change together. */
+const swapped = (ready: ReadySession, uri: string, session: PlaybackSession): ReadySession => ({
+  ...ready,
+  uri,
+  rungs: session.rungs,
+  startBitrate: startBitrate(session.rungs),
+});
 
 /**
  * Starts a playback session for `target` (POST /playback/sessions with this device's
@@ -118,7 +132,8 @@ export const usePlaybackSession = (
             uri: playlist(session),
             startAt:
               session.startAt === undefined ? undefined : DateTime.toEpochMillis(session.startAt),
-            plan: session.plan,
+            rungs: session.rungs,
+            startBitrate: startBitrate(session.rungs),
             audioLanguages: session.audioLanguages,
           },
         });
@@ -145,12 +160,10 @@ export const usePlaybackSession = (
           const uri = resolveServerUrl(baseUrl, session.playlistUrl);
           setState((previous) => {
             if (previous._tag !== "Ready" || previous.session.id !== id) return previous;
-            // The plan can change with the playlist (stereo while catching up); the URL only
-            // swaps for another playlist.
-            const next = samePlaylist(previous.session.uri, uri)
-              ? { ...previous.session, plan: session.plan }
-              : { ...previous.session, uri, plan: session.plan };
-            return { _tag: "Ready", session: next };
+            // The same playlist is the same ladder: nothing changes. Another one (stereo while
+            // catching up) swaps in with its rungs.
+            if (samePlaylist(previous.session.uri, uri)) return previous;
+            return { _tag: "Ready", session: swapped(previous.session, uri, session) };
           });
         })
         .catch(() => undefined);
@@ -168,7 +181,7 @@ export const usePlaybackSession = (
           const uri = resolveServerUrl(baseUrl, session.playlistUrl);
           setState((previous) =>
             previous._tag === "Ready" && previous.session.id === id
-              ? { _tag: "Ready", session: { ...previous.session, uri, plan: session.plan } }
+              ? { _tag: "Ready", session: swapped(previous.session, uri, session) }
               : previous,
           );
         })

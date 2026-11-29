@@ -73,6 +73,7 @@ import {
   parsePlayerParams,
   positionForInstant,
   type PlayerParams,
+  rungOfTrack,
   type SessionFailure,
 } from "./playback.ts";
 import { RecordSheet } from "../record/RecordSheet.tsx";
@@ -256,6 +257,8 @@ const PlayerBody = ({ onRetry }: { readonly onRetry: () => void }) => {
   >(undefined);
   const [videoTracks, setVideoTracks] = useState<readonly VideoTrack[]>([]);
   const [networkBitrate, setNetworkBitrate] = useState<number | undefined>(undefined);
+  // The video format Media3 plays (`onBandwidthUpdate`): the rung of the ladder it adapted to.
+  const [playingTrack, setPlayingTrack] = useState<string | undefined>(undefined);
   const [loadedTo, setLoadedTo] = useState<number | undefined>(undefined);
   const statsRef = useRef(prefs.stats);
   useEffect(() => {
@@ -287,15 +290,18 @@ const PlayerBody = ({ onRetry }: { readonly onRetry: () => void }) => {
   useEffect(() => {
     recordingStateRef.current = recordingState;
   }, [recordingState]);
-  // Another playlist URL (another quality or conversion) reloads the stream where playback
-  // was; live stays live. The URL goes to the player with its `startPosition`: without one the playlist
-  // starts at its beginning, which showed for a second before the seek back.
+  // Another playlist URL (another ladder) reloads the stream where playback was; live stays
+  // live. The URL goes to the player with its `startPosition`: without one the playlist starts
+  // at its beginning, which showed for a second before the seek back.
   const uri = session._tag === "Ready" ? session.session.uri : undefined;
+  const startBitrate = session._tag === "Ready" ? session.session.startBitrate : undefined;
   const shownUri = useRef(uri);
   const [loading, setLoading] = useState<{
     readonly uri: string | undefined;
     readonly startMs?: number;
-  }>({ uri });
+    /** Media3's start estimate (`startBitrate`): it changes only with the URL, as any source change reloads. */
+    readonly startBitrate?: number | undefined;
+  }>({ uri, startBitrate });
   const restore = useRef<{ readonly live: boolean; readonly seconds: number } | undefined>(
     undefined,
   );
@@ -312,7 +318,7 @@ const PlayerBody = ({ onRetry }: { readonly onRetry: () => void }) => {
       !initialSeekDone.current
     ) {
       // Only a new URL changes the source: a new one reloads the stream.
-      setLoading((current) => (current.uri === uri ? current : { uri }));
+      setLoading((current) => (current.uri === uri ? current : { uri, startBitrate }));
       return;
     }
     const hasLiveEdge =
@@ -322,8 +328,12 @@ const PlayerBody = ({ onRetry }: { readonly onRetry: () => void }) => {
     restore.current = { live, seconds: last.currentTime };
     reloaded.current = false;
     // Live starts at its edge by itself.
-    setLoading(live ? { uri } : { uri, startMs: Math.round(last.currentTime * 1000) });
-  }, [uri, target]);
+    setLoading(
+      live
+        ? { uri, startBitrate }
+        : { uri, startBitrate, startMs: Math.round(last.currentTime * 1000) },
+    );
+  }, [uri, startBitrate, target]);
 
   const saver = useRef<ProgressSaver | undefined>(undefined);
   useEffect(() => {
@@ -663,13 +673,16 @@ const PlayerBody = ({ onRetry }: { readonly onRetry: () => void }) => {
       ? {}
       : { startPosition: loading.startMs }),
     type: "m3u8",
+    ...(loading.startBitrate === undefined
+      ? {}
+      : { bufferConfig: { initialBitrate: loading.startBitrate } }),
     ...(metadata === undefined ? {} : { metadata }),
   };
   const stats = prefs.stats
     ? statsRows({
         videoSize,
         tracks: videoTracks,
-        plan: session.session.plan,
+        rung: rungOfTrack(session.session.rungs, playingTrack) ?? session.session.rungs?.[0],
         networkBitrate,
         position:
           progress === undefined || loadedTo === undefined
@@ -790,7 +803,10 @@ const PlayerBody = ({ onRetry }: { readonly onRetry: () => void }) => {
         playInBackground={pipArmed(isTV, paused)}
         onPictureInPictureStatusChanged={(event) => onPipChange(event.isActive)}
         reportBandwidth={prefs.stats}
-        onBandwidthUpdate={(event) => setNetworkBitrate(event.bitrate)}
+        onBandwidthUpdate={(event) => {
+          setNetworkBitrate(event.bitrate);
+          setPlayingTrack(event.trackId);
+        }}
         onVideoTracks={(event) => setVideoTracks(event.videoTracks)}
         progressUpdateInterval={1000}
         selectedAudioTrack={

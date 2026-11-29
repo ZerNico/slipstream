@@ -1,4 +1,4 @@
-import { TranscodePlan } from "@slipstream/domain";
+import { type PlaybackRung, TranscodePlan } from "@slipstream/domain";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { statsRows, type StatsSample } from "./stats.ts";
@@ -6,10 +6,17 @@ import { statsRows, type StatsSample } from "./stats.ts";
 const empty: StatsSample = {
   videoSize: undefined,
   tracks: [],
-  plan: undefined,
+  rung: undefined,
   networkBitrate: undefined,
   position: undefined,
 };
+
+/** A rung of a ladder with `plan`, declaring 9 Mbit/s. */
+const rung = (plan: unknown): PlaybackRung => ({
+  plan: Schema.decodeUnknownSync(TranscodePlan)(plan),
+  bandwidthKbps: 9000,
+  averageBandwidthKbps: 8000,
+});
 
 const labels = (sample: StatsSample) => statsRows(sample).map(([label]) => label);
 
@@ -56,7 +63,7 @@ describe("statsRows", () => {
   it("names the encoder when the server converts the picture", () => {
     const sample: StatsSample = {
       ...empty,
-      plan: Schema.decodeUnknownSync(TranscodePlan)({
+      rung: rung({
         decision: "video",
         reasons: ["bandwidth"],
         quality: "high",
@@ -75,5 +82,25 @@ describe("statsRows", () => {
     };
     expect(statsRows(sample)).toEqual([["Delivery", "Converted · Intel Quick Sync"]]);
     expect(labels(empty)).toEqual(["Delivery"]);
+  });
+
+  it("reads the rung's own track: Media3 marks every track of an adaptive ladder selected", () => {
+    const playing = rung({
+      decision: "direct",
+      reasons: [],
+      quality: "original",
+      video: { _tag: "Copy" },
+      audio: { _tag: "Copy", trackIndex: 0 },
+    });
+    const rows = statsRows({
+      ...empty,
+      rung: playing,
+      tracks: [
+        { codecs: "avc1.640028", width: 1920, height: 1080, bitrate: 9_000_000, selected: true },
+        { codecs: "avc1.64001F", width: 1280, height: 720, bitrate: 4_400_000, selected: true },
+      ],
+    });
+    expect(rows[0]).toEqual(["Video", "1920×1080"]);
+    expect(rows.find(([label]) => label === "Stream")?.[1]).toMatch(/^9/u);
   });
 });

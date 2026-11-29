@@ -2,6 +2,7 @@ import type { PlaybackSession, PlaybackSessionRequest, StreamLimitReason } from 
 import {
   type ChannelId,
   epochMs,
+  type PlaybackRung,
   type MediaCapabilities,
   type NetworkKind,
   type QualityRequest,
@@ -224,8 +225,8 @@ export const startSession = (request: PlaybackSessionRequest) =>
 
 /**
  * Whether two playlist URLs name the same playlist: only their query (the signed token)
- * differs. A converting session's playlist is named by its conversion, so another conversion is
- * another playlist, which the player has to load.
+ * differs. A session's multivariant playlist is named by its ladder, so another ladder (a pinned
+ * quality, stereo while catching up) is another playlist, which the player has to load.
  */
 export const samePlaylist = (a: string, b: string): boolean => withoutQuery(a) === withoutQuery(b);
 
@@ -286,4 +287,34 @@ export const positionForInstant = (
   const target = (instant - windowStart) / 1000;
   const end = Number.isFinite(progress.seekableDuration) ? progress.seekableDuration : target;
   return Math.min(Math.max(0, target), Math.max(0, end));
+};
+
+/** The share of its bandwidth estimate Media3's adaptive selection lets a variant use. */
+const MEDIA3_BANDWIDTH_FRACTION = 0.7;
+
+/**
+ * The bandwidth estimate (bit/s) Media3 starts with (`bufferConfig.initialBitrate`), so it
+ * starts on the ladder's first rung, the server's default for this connection, rather than
+ * guessing from the network type, and adapts from there. Undefined while the ladder is unknown.
+ */
+export const startBitrate = (
+  rungs: ReadonlyArray<PlaybackRung> | undefined,
+): number | undefined => {
+  const first = rungs?.[0];
+  return first === undefined
+    ? undefined
+    : Math.ceil(((first.bandwidthKbps * 1000) / MEDIA3_BANDWIDTH_FRACTION) * 1.05);
+};
+
+/**
+ * The rung Media3 plays, from the id of its video format (`onBandwidthUpdate`'s `trackId`): an
+ * HLS variant's id is its place in the multivariant playlist, which lists the rungs in order.
+ */
+export const rungOfTrack = (
+  rungs: ReadonlyArray<PlaybackRung> | undefined,
+  trackId: string | undefined,
+): PlaybackRung | undefined => {
+  if (rungs === undefined) return undefined;
+  const index = trackId === undefined ? Number.NaN : Number(trackId);
+  return Number.isInteger(index) ? rungs[index] : rungs.length === 1 ? rungs[0] : undefined;
 };
