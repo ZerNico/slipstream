@@ -285,6 +285,7 @@ test.describe("desktop interactions", () => {
       },
       padding: { beforeMinutes: 0, afterMinutes: 0 },
       retention: { _tag: "KeepAll" },
+      skipRepeats: true,
     });
     const collection = await call.post<{ id: string }>(`/api/rules/${rule.id}/collection`, {
       name,
