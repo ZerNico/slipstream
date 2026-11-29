@@ -54,9 +54,8 @@ export const SourceStreamEntry = Schema.Struct({
   channel: Schema.optionalKey(ChannelRef),
   /** For a stream not added: the existing channel it looks like. */
   match: Schema.optionalKey(StreamMatch),
-  /** First seen since the source was last reviewed, and neither added nor ignored. */
+  /** First seen since the source was last reviewed, and not added. */
   new: Schema.Boolean,
-  ignored: Schema.Boolean,
   /** The playlist no longer lists it (kept because a channel uses it). */
   gone: Schema.Boolean,
 }).annotate({ identifier: "SourceStreamEntry" });
@@ -70,7 +69,7 @@ export const SourceStreamPage = Schema.Struct({
 export type SourceStreamPage = typeof SourceStreamPage.Type;
 
 /** Which streams the picker lists. */
-export const SourceStreamFilter = Schema.Literals(["all", "added", "notAdded", "new", "ignored"]);
+export const SourceStreamFilter = Schema.Literals(["all", "added", "notAdded", "new"]);
 export type SourceStreamFilter = typeof SourceStreamFilter.Type;
 
 /** One playlist group (`group-title`) of a source. */
@@ -84,7 +83,6 @@ export const SourceGroup = Schema.Struct({
   guideCoverage: Schema.Int,
   added: Schema.Int,
   new: Schema.Int,
-  ignored: Schema.Int,
 }).annotate({ identifier: "SourceGroup" });
 export type SourceGroup = typeof SourceGroup.Type;
 

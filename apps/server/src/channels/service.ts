@@ -769,7 +769,7 @@ const makeChannels = Effect.gen(function* () {
             name: sources.name,
             newStreams: sql<
               number | bigint
-            >`count(DISTINCT CASE WHEN ${channelStreams.id} IS NULL AND ${sourceStreams.ignoredAt} IS NULL AND ${sourceStreams.firstSeenAt} > coalesce(${sources.reviewedAt}, -1) THEN ${sourceStreams.id} END)`,
+            >`count(DISTINCT CASE WHEN ${channelStreams.id} IS NULL AND ${sourceStreams.firstSeenAt} > coalesce(${sources.reviewedAt}, -1) THEN ${sourceStreams.id} END)`,
             goneStreams: sql<
               number | bigint
             >`count(DISTINCT CASE WHEN ${channelStreams.id} IS NOT NULL AND ${sourceStreams.lastSeenAt} < ${sources.lastRefreshAt} THEN ${sourceStreams.id} END)`,

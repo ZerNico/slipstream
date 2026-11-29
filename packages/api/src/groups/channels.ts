@@ -122,7 +122,7 @@ export type MergeSuggestionView = typeof MergeSuggestionView.Type;
 export const SourceReview = Schema.Struct({
   sourceId: SourceId,
   name: Schema.String,
-  /** Streams first seen since the last review, neither added nor ignored. */
+  /** Streams first seen since the last review, not added. */
   newStreams: Schema.Int,
   /** Streams of channels the playlist no longer lists. */
   goneStreams: Schema.Int,

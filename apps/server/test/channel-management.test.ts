@@ -43,7 +43,6 @@ interface StreamEntry {
   readonly channel?: { id: string; name: string };
   readonly match?: { channelId: string; name: string; reason: string };
   readonly new: boolean;
-  readonly ignored: boolean;
   readonly gone: boolean;
 }
 
@@ -211,7 +210,7 @@ describe("importing a small playlist", () => {
 
     const page = await catalogue(small);
     const sport = page.streams.find((stream) => stream.name === "Sport1");
-    expect(sport).toMatchObject({ new: true, gone: false, ignored: false });
+    expect(sport).toMatchObject({ new: true, gone: false });
     expect(sport?.channel).toBeUndefined();
     // Kabel 1 left the playlist; its channel keeps the stream and shows it as gone.
     expect(page.streams.find((stream) => stream.name === "Kabel 1")).toMatchObject({

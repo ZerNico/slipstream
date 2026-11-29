@@ -1,7 +1,7 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "c985360f-9b55-42f2-aa77-5ad709c833f4",
+  "id": "6d6bdcbb-be96-4229-9c7e-f96dbed531c5",
   "prevIds": [
     "c0b9e13e-d12e-4bfe-9308-cda82325ad7a"
   ],
@@ -2175,16 +2175,6 @@
       "notNull": true,
       "autoincrement": false,
       "default": "0",
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "source_streams",
-      "name": "ignored_at",
-      "type": "integer",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
       "generated": null,
       "entityType": "columns"
     },

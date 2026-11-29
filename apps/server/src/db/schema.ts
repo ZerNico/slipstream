@@ -202,7 +202,7 @@ export const sources = table("sources", {
   lastRefreshAt: millis(),
   /**
    * When an admin last went through the source's streams. Streams first seen after it that are
-   * neither added nor ignored count as new; `null` (never) makes every such stream new.
+   * not added count as new; `null` (never) makes every such stream new.
    */
   reviewedAt: millis(),
   /** Add new streams of groups that already have added streams on refresh. */
@@ -231,7 +231,6 @@ export const sourceStreams = table(
     /** The refresh that first listed it; with `sources.reviewed_at` it tells new streams. */
     firstSeenAt: millis().notNull().default(0),
     /** Set aside by an admin: never offered as new, never added automatically. */
-    ignoredAt: millis(),
   },
   (t) => [
     uniqueIndex("source_streams_upstream_unique").on(t.sourceId, t.upstreamId),

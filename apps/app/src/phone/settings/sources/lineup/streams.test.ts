@@ -21,7 +21,6 @@ const entry = (id: string, name: string, extra: Partial<SourceStreamEntry> = {})
     qualityRank: 2,
     hasGuide: true,
     new: false,
-    ignored: false,
     gone: false,
     channel: { id: ard, name: "Das Erste HD" },
     ...extra,

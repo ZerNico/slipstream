@@ -21,4 +21,5 @@ CREATE UNIQUE INDEX `invites_token_hash_unique` ON `invites` (`token_hash`);--> 
 ALTER TABLE `channels` DROP COLUMN `merged_into`;--> statement-breakpoint
 ALTER TABLE `recording_files` DROP COLUMN `retimed`;--> statement-breakpoint
 ALTER TABLE `recordings` DROP COLUMN `export_status`;--> statement-breakpoint
-ALTER TABLE `rules` DROP COLUMN `export_template`;
+ALTER TABLE `rules` DROP COLUMN `export_template`;--> statement-breakpoint
+ALTER TABLE `source_streams` DROP COLUMN `ignored_at`;

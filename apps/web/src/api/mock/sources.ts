@@ -32,7 +32,6 @@ export const sourcesGroup = (ctx: MockContext) => {
 
   // Which channel each stream is added to: the lineup's links, which the channels group shares.
   const lineup = () => lineupOf(data);
-  const ignored = new Set<string>();
   const guideIds = () => new Set(data.channels.flatMap((channel) => channel.guideChannelId ?? []));
   const entry = (stream: SourceStream, known: ReadonlySet<string>): SourceStreamEntry => {
     const quality = streamQuality(stream.name);
@@ -55,7 +54,6 @@ export const sourcesGroup = (ctx: MockContext) => {
         ? {}
         : { match: { channelId: match.id, name: match.name, reason: "sameGuide" as const } }),
       new: false,
-      ignored: ignored.has(stream.id),
       gone: false,
     };
   };
@@ -155,11 +153,8 @@ export const sourcesGroup = (ctx: MockContext) => {
                 (query.filter === undefined ||
                   query.filter === "all" ||
                   (query.filter === "added" && stream.channel !== undefined) ||
-                  (query.filter === "notAdded" &&
-                    stream.channel === undefined &&
-                    !stream.ignored) ||
-                  (query.filter === "new" && stream.new) ||
-                  (query.filter === "ignored" && stream.ignored)),
+                  (query.filter === "notAdded" && stream.channel === undefined) ||
+                  (query.filter === "new" && stream.new)),
             );
           const offset = query.offset ?? 0;
           return {
@@ -179,7 +174,6 @@ export const sourcesGroup = (ctx: MockContext) => {
               streams: number;
               withGuide: number;
               added: number;
-              ignored: number;
             }
           >();
           for (const stream of ofSource(params.sourceId).map((item) => entry(item, known))) {
@@ -189,12 +183,10 @@ export const sourcesGroup = (ctx: MockContext) => {
               streams: 0,
               withGuide: 0,
               added: 0,
-              ignored: 0,
             };
             counts.streams += 1;
             if (stream.hasGuide) counts.withGuide += 1;
             if (stream.channel !== undefined) counts.added += 1;
-            if (stream.ignored) counts.ignored += 1;
             groups.set(key, counts);
           }
           return [...groups.values()].map(({ name, ...counts }) => ({
@@ -251,7 +243,6 @@ export const sourcesGroup = (ctx: MockContext) => {
             for (const stream of group) linkStream(lineup(), channel.id, stream.id);
             created.push(channel);
           }
-          for (const id of wanted) ignored.delete(id);
           return { created, joined };
         }),
       )

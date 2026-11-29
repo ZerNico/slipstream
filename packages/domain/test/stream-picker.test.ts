@@ -27,7 +27,6 @@ const stream = (
   group,
   quality: streamQuality(name),
   hasGuide: true,
-  ignored: false,
   ...extra,
 });
 
@@ -36,7 +35,6 @@ const group = (name: string | undefined, streams: number): PickerGroup => ({
   streams,
   guideCoverage: 100,
   added: 0,
-  ignored: 0,
 });
 
 describe("language groups", () => {
@@ -75,10 +73,9 @@ describe("language groups", () => {
     expect(isLanguageGroup("DE | Sport", "fr")).toBe(false);
   });
 
-  it("ticks the reader's groups of a fresh playlist, never ignored streams", () => {
+  it("ticks the reader's groups of a fresh playlist", () => {
     const streams = [
       stream("a", "Das Erste HD", "DE | Vollprogramm"),
-      stream("b", "ZDF", "DE | Vollprogramm", { ignored: true }),
       stream("c", "BBC One", "UK | Entertainment"),
       stream("d", "Film", "VOD | Filme"),
       stream("e", "Loose", undefined),
@@ -202,18 +199,12 @@ describe("rows", () => {
 });
 
 /** A group's counts for {@link hasStreamsToPick}. */
-const counts = (streams: number, added: number, ignored = 0) => ({
-  streams,
-  guideCoverage: 0,
-  added,
-  ignored,
-});
+const counts = (streams: number, added: number) => ({ streams, guideCoverage: 0, added });
 
 describe("hasStreamsToPick", () => {
   it("asks for picking while streams are left, even with some joined by guide id", () => {
     expect(hasStreamsToPick([counts(4782, 8)])).toBe(true);
     expect(hasStreamsToPick([counts(25, 25)])).toBe(false);
-    expect(hasStreamsToPick([counts(10, 4, 6)])).toBe(false);
     expect(hasStreamsToPick([])).toBe(false);
   });
 });

@@ -165,7 +165,6 @@ interface StreamListRow {
   readonly channelNumber: string | null;
   readonly firstSeenAt: number;
   readonly lastSeenAt: number;
-  readonly ignoredAt: number | null;
   readonly hasGuide: boolean;
   readonly channelId: string | null;
   readonly channelName: string | null;
@@ -186,17 +185,14 @@ interface SourceGroupCounts {
   withGuide: number;
   added: number;
   new: number;
-  ignored: number;
 }
 
 const DEFAULT_PAGE = 500;
 const MAX_PAGE = 5000;
 
-/** First seen since the source was last reviewed, neither added nor ignored. */
+/** First seen since the source was last reviewed and not added. */
 const isNew = (row: StreamListRow, source: SourceRow) =>
-  row.channelId === null &&
-  row.ignoredAt === null &&
-  (source.reviewedAt === null || row.firstSeenAt > source.reviewedAt);
+  row.channelId === null && (source.reviewedAt === null || row.firstSeenAt > source.reviewedAt);
 
 /** Kept by a channel although the last refresh no longer listed it. */
 const isGone = (row: StreamListRow, source: SourceRow) =>
@@ -209,11 +205,9 @@ const keepFor = (filter: SourceStreamFilter, row: StreamListRow, source: SourceR
     case "added":
       return row.channelId !== null;
     case "notAdded":
-      return row.channelId === null && row.ignoredAt === null;
+      return row.channelId === null;
     case "new":
       return isNew(row, source);
-    case "ignored":
-      return row.ignoredAt !== null;
   }
 };
 
@@ -229,7 +223,7 @@ const streamEntry = (
 ): SourceStreamEntry => {
   const quality = streamQuality(row.name);
   const found =
-    row.channelId === null && row.ignoredAt === null && match !== undefined
+    row.channelId === null && match !== undefined
       ? match({ name: row.name, ...opt("tvgId", row.tvgId) })
       : undefined;
   return {
@@ -255,7 +249,6 @@ const streamEntry = (
           },
         }),
     new: isNew(row, source),
-    ignored: row.ignoredAt !== null,
     gone: isGone(row, source),
   };
 };
@@ -580,7 +573,6 @@ const makeSources = Effect.gen(function* () {
           channelNumber: sourceStreams.channelNumber,
           firstSeenAt: sourceStreams.firstSeenAt,
           lastSeenAt: sourceStreams.lastSeenAt,
-          ignoredAt: sourceStreams.ignoredAt,
           hasGuide: sql<
             number | bigint | null
           >`${sourceStreams.tvgId} IN (SELECT ${guideChannels.xmltvId} FROM ${guideChannels})`,
@@ -709,7 +701,7 @@ const makeSources = Effect.gen(function* () {
         const limit = Math.min(query.limit ?? DEFAULT_PAGE, MAX_PAGE);
         const page = filtered.slice(offset, offset + limit);
         // The second and last query: the live channels to match streams not added yet against.
-        const needsMatch = page.some((row) => row.channelId === null && row.ignoredAt === null);
+        const needsMatch = page.some((row) => row.channelId === null);
         const lineup = needsMatch ? yield* matchableChannels(read) : [];
         const match = needsMatch ? streamMatcher(lineup) : undefined;
         const names = new Map(lineup.map((channel) => [channel.id, channel.name]));
@@ -730,13 +722,11 @@ const makeSources = Effect.gen(function* () {
             withGuide: 0,
             added: 0,
             new: 0,
-            ignored: 0,
           };
           counts.streams += 1;
           if (row.hasGuide) counts.withGuide += 1;
           if (row.channelId !== null) counts.added += 1;
           if (isNew(row, source)) counts.new += 1;
-          if (row.ignoredAt !== null) counts.ignored += 1;
           groups.set(key, counts);
         }
         return [...groups.values()]
@@ -755,11 +745,6 @@ const makeSources = Effect.gen(function* () {
         const result = yield* write
           .transaction((tx) =>
             Effect.gen(function* () {
-              // Adding a stream someone set aside takes it back.
-              yield* tx
-                .update(sourceStreams)
-                .set({ ignoredAt: null })
-                .where(inArray(sourceStreams.id, [...streamIds]));
               return yield* addStreamsAsChannels(tx, rows);
             }),
           )

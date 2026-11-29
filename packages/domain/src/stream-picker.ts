@@ -19,8 +19,7 @@ export interface PickerStream {
   readonly match?:
     | { readonly channelId: string; readonly name: string; readonly reason: MatchReason }
     | undefined;
-  readonly ignored: boolean;
-  /** First seen since the source was last reviewed, and neither added nor ignored. */
+  /** First seen since the source was last reviewed, and not added. */
   readonly new?: boolean | undefined;
 }
 
@@ -30,15 +29,14 @@ export interface PickerGroup {
   readonly streams: number;
   readonly guideCoverage: number;
   readonly added: number;
-  readonly ignored: number;
 }
 
 /**
- * Whether a source still has streams to choose from: neither added nor set aside. A new big
+ * Whether a source still has streams to choose from: not added yet. A new big
  * playlist opens the picker even when a few of its streams already joined channels by guide id.
  */
 export const hasStreamsToPick = (groups: ReadonlyArray<PickerGroup>): boolean =>
-  groups.some((group) => group.streams - group.added - group.ignored > 0);
+  groups.some((group) => group.streams - group.added > 0);
 
 /** The key the picker keeps a group under: its title, `""` for streams without one. */
 export const pickerGroupKey = (group: string | undefined): string => group ?? "";
@@ -88,7 +86,7 @@ export const isLanguageGroup = (group: string, language: string): boolean => {
 /**
  * The streams ticked when the picker opens. A source someone has already reviewed starts with
  * nothing ticked (the admin is adding to it); a fresh one (never reviewed, even when a few of its
- * streams joined channels by guide id on their own) ticks every pickable, not ignored stream of
+ * streams joined channels by guide id on their own) ticks every pickable stream of
  * the groups in the reader's language, and nothing when none match.
  */
 export const defaultPicked = (
@@ -100,7 +98,7 @@ export const defaultPicked = (
   const matching = new Map<string, boolean>();
   const picked = new Set<string>();
   for (const stream of streams) {
-    if (!isPickable(stream) || stream.ignored || stream.group === undefined) continue;
+    if (!isPickable(stream) || stream.group === undefined) continue;
     let yes = matching.get(stream.group);
     if (yes === undefined) {
       yes = isLanguageGroup(stream.group, language);

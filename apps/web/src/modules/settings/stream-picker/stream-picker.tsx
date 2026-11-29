@@ -171,7 +171,6 @@ const placeholderGroups: readonly SourceGroup[] = Array.from({ length: 9 }, (_, 
   guideCoverage: 0,
   added: 0,
   new: 0,
-  ignored: 0,
 }));
 
 /**

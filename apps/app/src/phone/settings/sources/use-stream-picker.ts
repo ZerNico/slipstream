@@ -165,9 +165,7 @@ export const useStreamPicker = (sourceId: SourceId, initialShow: PickerShow = "a
     : groupList.reduce((sum, group) => sum + group.streams - group.added, 0);
   const selected = loaded
     ? picked.size
-    : groupList
-        .filter(languageGroup)
-        .reduce((sum, group) => sum + group.streams - group.added - group.ignored, 0);
+    : groupList.filter(languageGroup).reduce((sum, group) => sum + group.streams - group.added, 0);
 
   const streamsOf = (group: SourceGroup) => byGroup.get(pickerGroupKey(group.name)) ?? noStreams;
   return {

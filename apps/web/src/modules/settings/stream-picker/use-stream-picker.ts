@@ -89,7 +89,7 @@ export function useStreamPicker(sourceId: SourceId, options: { readonly onlyNew?
     : fresh
       ? groupList
           .filter((group) => group.name !== undefined && isLanguageGroup(group.name, language))
-          .reduce((sum, group) => sum + pickableIn(group) - group.ignored, 0)
+          .reduce((sum, group) => sum + pickableIn(group), 0)
       : 0;
 
   /** A group's box: from its streams once loaded, else from the defaults. */
