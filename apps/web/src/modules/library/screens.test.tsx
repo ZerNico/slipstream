@@ -349,6 +349,87 @@ describe("a recording card's ⋯ menu", () => {
   });
 });
 
+/** The detail's "Add to collection…" menu, then the collection's item in it. */
+const moveTo = async (view: Awaited<ReturnType<typeof render>>, collection: string) => {
+  await view.waitFor(() => expect(view.button("Add to collection…")).toBeDefined());
+  await view.click(view.button("Add to collection…"));
+  await view.waitFor(() => expect(item(collection)).toBeDefined());
+  await view.click(item(collection));
+};
+const dialogButton = (name: string) =>
+  [...document.querySelectorAll<HTMLElement>("[role=dialog] button")].find(
+    (b) => b.textContent?.trim() === name,
+  );
+const matcherOf = (server: MockServer, id: string) =>
+  JSON.stringify(server.data.collections.find((c) => c.id === id)?.matcher);
+
+describe("moving a recording into a collection", () => {
+  it("asks whether similar recordings should follow, and Move widens the collection", async () => {
+    const view = await render(<RecordingPage id={RecordingId.make("snooker-1")} />);
+    const before = matcherOf(view.server, "formel-1");
+    await moveTo(view, "Formel 1");
+    await view.waitFor(() =>
+      expect(document.body.textContent).toMatch(/Move \d+ similar recordings to "Formel 1" too\?/),
+    );
+    expect(document.body.textContent).toContain("Snooker: UK Championship - Viertelfinale");
+    expect(view.server.data.recordings.find((r) => r.id === "snooker-1")?.pinnedCollectionId).toBe(
+      "formel-1",
+    );
+    await view.click(dialogButton("Move"));
+    await view.waitFor(() => expect(matcherOf(view.server, "formel-1")).not.toBe(before));
+    await view.waitFor(() => expect(dialogButton("Move")).toBeUndefined());
+  });
+
+  it("leaves the collection as it is on Not now", async () => {
+    const view = await render(<RecordingPage id={RecordingId.make("snooker-1")} />);
+    const before = matcherOf(view.server, "formel-1");
+    await moveTo(view, "Formel 1");
+    await view.waitFor(() => expect(dialogButton("Not now")).toBeDefined());
+    await view.click(dialogButton("Not now"));
+    await view.waitFor(() => expect(dialogButton("Not now")).toBeUndefined());
+    expect(matcherOf(view.server, "formel-1")).toBe(before);
+  });
+
+  it("asks nothing when nothing else is like it", async () => {
+    const films = CollectionId.make("films");
+    const view = await render(
+      <RecordingPage id={RecordingId.make("der-pate")} />,
+      "/",
+      (api) => api,
+      (server) => {
+        const formel = server.data.collections[0];
+        if (formel === undefined) throw new Error("fixture collection missing");
+        server.data.collections = [
+          ...server.data.collections,
+          {
+            ...formel,
+            id: films,
+            name: "Films",
+            rank: 1,
+            // Holds the sequel already, so widening it to the first part takes nothing else.
+            matcher: {
+              channels: [],
+              title: [{ _tag: "StartsWith", values: ["Der Pate II"] }],
+              categories: [],
+              weekdays: [],
+            },
+          },
+        ];
+      },
+    );
+    await moveTo(view, "Films");
+    await view.waitFor(() =>
+      expect(view.server.data.recordings.find((r) => r.id === "der-pate")?.pinnedCollectionId).toBe(
+        films,
+      ),
+    );
+    await view.waitFor(() => expect(view.button("Move…")).toBeDefined());
+    // Time for the preview to answer: still nothing to ask.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    expect(dialogButton("Move")).toBeUndefined();
+  });
+});
+
 describe("scheduled", () => {
   it("writes days in the pills' notation without repeating the day in every row", async () => {
     const view = await render(<ScheduledPage />);

@@ -39,6 +39,7 @@ import { LoadingScope, Sk } from "~/ui/skeleton.tsx";
 import { rememberedCount, rememberedList } from "~/ui/skeleton-state.ts";
 import { toast } from "~/ui/toast-manager.ts";
 import { cn } from "~/ui/utils.ts";
+import { DeviceRenameDialog } from "./device-rename-dialog.tsx";
 import { InviteDialog } from "./invite-dialog.tsx";
 import { copyText } from "~/ui/clipboard.ts";
 import { ListPanel, ListRow, SettingsSection } from "./parts.tsx";
@@ -139,24 +140,28 @@ const deviceIcon = (device: Device): IconSvgElement => {
 };
 
 /**
- * One signed-in device with Revoke and its inline confirm (SPEC §7.3): Revoke moves focus to the
- * confirming Revoke; confirming leaves the row saying "Signed out" (focus moves there and it is
- * announced); Cancel returns focus to the row's Revoke.
+ * One signed-in device with Rename (its owner or an admin) and Revoke with its inline confirm
+ * (SPEC §7.3): Revoke moves focus to the confirming Revoke; confirming leaves the row saying
+ * "Signed out" (focus moves there and it is announced); Cancel returns focus to the row's Revoke.
  */
 function DeviceRow({
   device,
   owner,
+  mayRename,
   revoked,
   onRevoked,
 }: {
   device: Device;
   owner: string;
+  mayRename: boolean;
   revoked: boolean;
   onRevoked: (device: Device) => void;
 }) {
   const revoke = useRevokeDevice();
   const [confirming, setConfirming] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const revokeRef = useRef<HTMLButtonElement | null>(null);
+  const renameRef = useRef<HTMLButtonElement | null>(null);
   const statusRef = useRef<HTMLSpanElement | null>(null);
   const seen =
     device.lastSeenAt === undefined
@@ -207,15 +212,37 @@ function DeviceRow({
             </Button>
           </span>
         ) : (
-          <Button
-            ref={revokeRef}
-            size="sm"
-            variant="ghost"
-            aria-label={m.device_revoke_confirm({ name: device.name })}
-            onClick={() => setConfirming(true)}
-          >
-            {m.action_revoke()}
-          </Button>
+          // Its own key: the confirm's buttons mount afresh, so the confirming Revoke takes focus.
+          <span key="actions" className="flex gap-1">
+            {mayRename ? (
+              <Button
+                ref={renameRef}
+                size="sm"
+                variant="ghost"
+                aria-label={m.device_rename_named({ name: device.name })}
+                onClick={() => setRenaming(true)}
+              >
+                {m.device_rename()}
+              </Button>
+            ) : null}
+            <Button
+              ref={revokeRef}
+              size="sm"
+              variant="ghost"
+              aria-label={m.device_revoke_confirm({ name: device.name })}
+              onClick={() => setConfirming(true)}
+            >
+              {m.action_revoke()}
+            </Button>
+            {renaming ? (
+              <DeviceRenameDialog
+                device={device}
+                open
+                onOpenChange={setRenaming}
+                returnFocus={renameRef}
+              />
+            ) : null}
+          </span>
         )
       }
     />
@@ -494,6 +521,7 @@ export function UsersSection({
                   key={device.id}
                   device={device}
                   owner={ownerName(device.userId)}
+                  mayRename={me.role === "admin" || device.userId === me.id}
                   revoked={revoked.has(device.id)}
                   onRevoked={(gone) => setRevoked((before) => new Map(before).set(gone.id, gone))}
                 />

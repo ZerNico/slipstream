@@ -109,6 +109,7 @@ export const collectionsGroup = (ctx: MockContext) => {
       )
       .handle("previewSimilar", ({ params, payload }) =>
         Effect.gen(function* () {
+          yield* requireAdmin;
           const collection = yield* findCollection(params.collectionId);
           const recording = yield* findRecording(payload.recordingId);
           const extension = extendMatcher(collection.matcher, recording, mockTimeZone);
@@ -117,7 +118,7 @@ export const collectionsGroup = (ctx: MockContext) => {
             data.collections,
             collection.id,
             extension.matcher,
-            similarSubjects().filter((subject) => subject.recordingId !== recording.id),
+            similarSubjects(),
             {
               timeZone: mockTimeZone,
               now: epochMs(now()),
@@ -137,6 +138,12 @@ export const collectionsGroup = (ctx: MockContext) => {
           const collection = yield* findCollection(params.collectionId);
           const recording = yield* findRecording(payload.recordingId);
           const extension = extendMatcher(collection.matcher, recording, mockTimeZone);
+          // A linked collection's conditions are its series recording's until it is unlinked.
+          if (collection.follows !== undefined && extension._tag === "Extended") {
+            return yield* new InvalidInput({
+              problems: [{ path: "matcher", code: "followsRule" }],
+            });
+          }
           if (extension._tag === "CannotExtend") {
             return yield* Effect.fail(
               new InvalidInput({ problems: [{ path: "matcher", code: "cannotExtend" }] }),

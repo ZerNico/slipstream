@@ -19,6 +19,21 @@ const weekdayPillEn: Readonly<Record<Weekday, string>> = {
   sun: "Sun",
 };
 
+/**
+ * "Snooker, Darts and 2 more": each title once, the first three named, the rest counted
+ * (the "also move similar ones" prompt).
+ */
+const namesWithMore = (
+  titles: readonly string[],
+  f: F,
+  more: { readonly one: string; readonly other: string },
+): string => {
+  const unique = [...new Set(titles)];
+  const named = unique.slice(0, 3);
+  const rest = unique.length - named.length;
+  return f.list(rest === 0 ? named : [...named, f.plural(rest, more)]);
+};
+
 /** The library area of the catalogue. */
 export const library = defineArea({
   en: {
@@ -65,6 +80,20 @@ export const library = defineArea({
       p.year === undefined ? p.title : `${p.title} (${p.year})`,
     move_no_collection: "Where the matchers put it",
     move_done: (p: { name: string }) => `Moved to "${p.name}".`,
+    similar_title: (p: { count: number; name: string }, f: F) =>
+      f.plural(p.count, {
+        one: `Move 1 similar recording to "${p.name}" too?`,
+        other: `Move # similar recordings to "${p.name}" too?`,
+      }),
+    similar_names: (p: { titles: readonly string[] }, f: F) =>
+      namesWithMore(p.titles, f, { one: "1 more", other: "# more" }),
+    similar_move: "Move",
+    similar_not_now: "Not now",
+    similar_moved: (p: { count: number; name: string }, f: F) =>
+      f.plural(p.count, {
+        one: `Moved 1 similar recording to "${p.name}".`,
+        other: `Moved # similar recordings to "${p.name}".`,
+      }),
     library_tabs_label: "Recordings sections",
     library_group_shows_short: "Shows",
     library_count: (p: { count: number }, f: F) => f.number(p.count),
@@ -317,6 +346,19 @@ export const library = defineArea({
     path_film: (p) => (p.year === undefined ? p.title : `${p.title} (${p.year})`),
     move_no_collection: "Wo die Filter sie einordnen",
     move_done: (p) => `In „${p.name}“ verschoben.`,
+    similar_title: (p, f) =>
+      f.plural(p.count, {
+        one: `Auch 1 ähnliche Aufnahme in „${p.name}“ verschieben?`,
+        other: `Auch # ähnliche Aufnahmen in „${p.name}“ verschieben?`,
+      }),
+    similar_names: (p, f) => namesWithMore(p.titles, f, { one: "1 weitere", other: "# weitere" }),
+    similar_move: "Verschieben",
+    similar_not_now: "Jetzt nicht",
+    similar_moved: (p, f) =>
+      f.plural(p.count, {
+        one: `1 ähnliche Aufnahme in „${p.name}“ verschoben.`,
+        other: `# ähnliche Aufnahmen in „${p.name}“ verschoben.`,
+      }),
     library_tabs_label: "Bereiche der Aufnahmen",
     library_group_shows_short: "Sendungen",
     library_count: (p, f) => f.number(p.count),
@@ -527,6 +569,17 @@ export const library = defineArea({
     path_airing: { start: sampleStart },
     path_film: { title: "Lola rennt", year: 1998 },
     move_done: { name: "Formel 1" },
+    similar_title: { count: 4, name: "Formel 1" },
+    similar_names: {
+      titles: [
+        "Live F1: Qualifying",
+        "Live F1: Rennen",
+        "Live F1: Rennen",
+        "F1 Training",
+        "F1 Pressekonferenz",
+      ],
+    },
+    similar_moved: { count: 4, name: "Formel 1" },
     library_count: { count: 2 },
     library_tile_count: { count: 7 },
     library_tile_new: { count: 2 },

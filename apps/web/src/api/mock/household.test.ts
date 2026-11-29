@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { UserId } from "@slipstream/domain";
+import { CollectionId, DeviceId, RecordingId, UserId } from "@slipstream/domain";
 import { clientsLayer, makeApi } from "../client.ts";
 import { problemOf } from "../errors.ts";
 import { makeMockServer } from "./server.ts";
@@ -76,6 +76,45 @@ describe("household mock", () => {
     expect(result.user.displayName).toBe("Kim");
     const me = await api.call((c) => c.profiles.me());
     expect(me.id).toBe(kim);
+  });
+
+  it("lets an admin rename any device, and refuses others' devices and similar previews to Kim", async () => {
+    const { server, api } = setup();
+    dispose = async () => {
+      await api.dispose();
+      await server.dispose();
+    };
+    const pixel = DeviceId.make("pixel");
+    const renamed = await api.call((c) =>
+      c.devices.rename({ params: { deviceId: pixel }, payload: { name: "Alex's Pixel" } }),
+    );
+    expect(renamed.name).toBe("Alex's Pixel");
+    expect((await api.call((c) => c.devices.list())).map((d) => d.name)).toContain("Alex's Pixel");
+    await api.call((c) =>
+      c.profiles.switch({ params: { userId: UserId.make("kim") }, payload: { secret: mockPin } }),
+    );
+    expect(await api.call((c) => c.devices.list())).toEqual([]);
+    expect(
+      (
+        await rejection(
+          api.call((c) =>
+            c.devices.rename({ params: { deviceId: pixel }, payload: { name: "Mine" } }),
+          ),
+        )
+      )._tag,
+    ).toBe("Forbidden");
+    expect(
+      (
+        await rejection(
+          api.call((c) =>
+            c.collections.previewSimilar({
+              params: { collectionId: CollectionId.make("formel-1") },
+              payload: { recordingId: RecordingId.make("snooker-1") },
+            }),
+          ),
+        )
+      )._tag,
+    ).toBe("Forbidden");
   });
 
   it("shows a restricted profile only its own channels and what records on them", async () => {

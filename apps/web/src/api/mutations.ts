@@ -16,6 +16,7 @@ import type {
 import type {
   ChannelId,
   CollectionId,
+  Device,
   DeviceId,
   PlaybackTarget,
   RecordingId,
@@ -404,6 +405,24 @@ export const useRevokeDevice = () => {
   return useMutation({
     mutationFn: (id: DeviceId) => api.call((c) => c.devices.revoke({ params: { deviceId: id } })),
     onSuccess: () => invalidateFor(client, "devices"),
+  });
+};
+
+/** Renames a signed-in device (its owner, or an admin). */
+export const useRenameDevice = () => {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { readonly id: DeviceId; readonly name: string }) =>
+      api.call((c) =>
+        c.devices.rename({ params: { deviceId: input.id }, payload: { name: input.name } }),
+      ),
+    onSuccess: (device) => {
+      client.setQueryData(keys.devices, (list: readonly Device[] | undefined) =>
+        list?.map((item) => (item.id === device.id ? device : item)),
+      );
+      return invalidateFor(client, "devices");
+    },
   });
 };
 

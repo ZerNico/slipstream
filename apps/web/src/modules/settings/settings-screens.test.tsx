@@ -63,6 +63,35 @@ describe("Users & devices", () => {
     expect(view.server.data.devices.some((device) => device.name === "Pixel 9")).toBe(false);
   });
 
+  it("renames a device in a dialog and the list follows", async () => {
+    const view = await mountWithMock(<UsersSection me={alex} channels={[]} collections={[]} />);
+    cleanup = view.cleanup;
+    await view.waitFor(() => expect(button('Rename "Pixel 9"')).toBeDefined());
+    await view.click(button('Rename "Pixel 9"'));
+    const input = document.querySelector<HTMLInputElement>('input[id^="device-rename-"]');
+    if (input === null) throw new Error("no name field");
+    expect(input.value).toBe("Pixel 9");
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+      input,
+      "Alex's Pixel",
+    );
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await view.settle(30);
+    await view.click(button("Save"));
+    await view.waitFor(() => expect(button(`Rename "Alex's Pixel"`)).toBeDefined());
+    expect(view.server.data.devices.find((device) => device.id === "pixel")?.name).toBe(
+      "Alex's Pixel",
+    );
+  });
+
+  it("offers Rename only on the devices someone who is not an admin owns", async () => {
+    const kim: User = { ...alex, id: UserId.make("kim"), displayName: "Kim", role: "user" };
+    const view = await mountWithMock(<UsersSection me={kim} channels={[]} collections={[]} />);
+    cleanup = view.cleanup;
+    await view.waitFor(() => expect(button('Sign out "Pixel 9"')).toBeDefined());
+    expect(button('Rename "Pixel 9"')).toBeUndefined();
+  });
+
   it("opens the invite dialog from the URL", async () => {
     const view = await mountWithMock(
       <UsersSection me={alex} channels={[]} collections={[]} />,
