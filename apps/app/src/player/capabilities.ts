@@ -40,7 +40,7 @@ const audioCodecs: Readonly<Record<string, string>> = {
 };
 
 /**
- * What an Android device without the native probe is assumed to decode (Expo Go, tests): H.264
+ * What an Android device whose native probe fails is assumed to decode (and tests): H.264
  * up to 1080p, HEVC, AAC and MP3. AC-3 is left out on purpose so the server converts it to AAC
  * rather than risk a silent picture.
  */

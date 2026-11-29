@@ -18,10 +18,10 @@ describe("serverFromService", () => {
     });
   });
 
-  it("falls back to the host name and honours a base path", () => {
-    expect(serverFromService({ ...service, ipv4: [], txt: { path: "/tv" } })).toEqual({
+  it("falls back to the host name", () => {
+    expect(serverFromService({ ...service, ipv4: [], txt: {} })).toEqual({
       name: "unraid",
-      url: "http://unraid.local:8080/tv",
+      url: "http://unraid.local:8080",
       address: "unraid.local",
     });
   });

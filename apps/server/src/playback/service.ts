@@ -861,13 +861,13 @@ const makePlayback = Effect.gen(function* () {
       return respond(sessionId, next);
     });
 
-  /** Forgets a session and lets go of its capture (a conversion stops when nobody fetches). */
   /** The picture conversion a session holds a place for, if its delivery converts the picture. */
   const heldConversion = (sessionId: string, session: OpenSession) =>
     session.decision.variant === undefined || session.decision.plan?.video?._tag !== "Encode"
       ? undefined
       : conversionKey(conversionStream(session.request, sessionId), session.decision.variant);
 
+  /** Forgets a session and lets go of its capture (a conversion stops when nobody fetches). */
   const close = (sessionId: string, session: OpenSession) =>
     Effect.gen(function* () {
       const remaining = yield* Ref.modify(sessions, (map) => {

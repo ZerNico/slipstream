@@ -1,9 +1,8 @@
 import { normaliseServerUrl } from "../api/client.ts";
 
 /**
- * DNS-SD service type the server advertises: `_slipstream._tcp` in the `local.` domain. TXT
- * keys the app reads: `url` (the public base URL, preferred when set) and `path` (a base path
- * behind a reverse proxy).
+ * DNS-SD service type the server advertises: `_slipstream._tcp` in the `local.` domain, with
+ * its base URL in the TXT key `url`.
  */
 export const SERVICE_TYPE = "slipstream";
 
@@ -36,8 +35,7 @@ export const serverFromService = (service: ResolvedService): FoundServer | undef
   const host = ip ?? service.host.replace(/\.$/u, "");
   if (fromTxt !== undefined) return { name: service.name, url: fromTxt, address: ip ?? host };
   if (host === "" || service.port <= 0) return undefined;
-  const path = service.txt.path ?? "";
-  const url = normaliseServerUrl(`http://${host}:${service.port}${path}`);
+  const url = normaliseServerUrl(`http://${host}:${service.port}`);
   return url === undefined ? undefined : { name: service.name, url, address: host };
 };
 
