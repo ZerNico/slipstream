@@ -12,6 +12,7 @@ import { promisify } from "node:util";
 import { startFakeSource } from "@slipstream/fake-source";
 import { describe, expect, it } from "vitest";
 import { Browser, startTestServer, type TestServer } from "./harness.ts";
+import { fetchMedia } from "./support.ts";
 
 const run = promisify(execFile);
 const available = (binary: string) => spawnSync(binary, ["-version"]).status === 0;
@@ -111,15 +112,19 @@ describe.skipIf(!hasFfmpeg)("live viewers and capture rows with real ffmpeg", ()
 
         const goneSession = await liveSession(admin, gone!);
         const watchingSession = await liveSession(admin, watching!);
-        const goneUrl = new URL(goneSession.playlistUrl, server.url);
-        const watchingUrl = new URL(watchingSession.playlistUrl, server.url);
+        expect(new URL(goneSession.playlistUrl, server.url).searchParams.get("session")).toBe(
+          goneSession.id,
+        );
+        // Players start on the multivariant playlist's first rung and refresh that one.
+        const goneUrl = (await fetchMedia(goneSession.playlistUrl, server.url)).url;
+        const watchingUrl = (await fetchMedia(watchingSession.playlistUrl, server.url)).url;
         expect(goneUrl.searchParams.get("session")).toBe(goneSession.id);
 
         // Both players start; their playlists and segment links carry the session.
         const first = await fetch(goneUrl);
         expect(first.status).toBe(200);
         const body = await first.text();
-        const segment = body.split("\n").find((line) => line.startsWith("../seg/"));
+        const segment = body.split("\n").find((line) => line.startsWith("../../seg/"));
         expect(segment).toContain(`session=${goneSession.id}`);
         expect((await fetch(new URL(segment!, goneUrl))).status).toBe(200);
         expect(await activeOn(admin, gone!)).toBe(1);

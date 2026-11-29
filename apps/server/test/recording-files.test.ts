@@ -17,6 +17,7 @@ import {
   segments,
 } from "../src/db/schema.ts";
 import { Browser, startTestServer, type TestServer } from "./harness.ts";
+import { fetchMedia } from "./support.ts";
 
 let server: TestServer;
 let admin: Browser;
@@ -162,8 +163,11 @@ describe("recording files", () => {
       quality: { _tag: "Auto" },
     });
     expect(session.status).toBe(200);
-    const playlistUrl = new URL((session.json as { playlistUrl: string }).playlistUrl, server.url);
-    return { playlistUrl, playlist: await (await fetch(playlistUrl)).text() };
+    const media = await fetchMedia(
+      (session.json as { playlistUrl: string }).playlistUrl,
+      server.url,
+    );
+    return { playlistUrl: media.url, playlist: media.body };
   };
 
   it("marks where a recording switches from the cache to its file", async () => {
@@ -178,8 +182,8 @@ describe("recording files", () => {
     const lines = playlist.split("\n");
     const marker = lines.indexOf("#EXT-X-DISCONTINUITY");
     expect(lines.filter((line) => line === "#EXT-X-DISCONTINUITY")).toHaveLength(1);
-    expect(lines.slice(marker).find((line) => line.startsWith("../seg/"))).toMatch(
-      /^\.\.\/seg\/capture-1\/2\.ts/u,
+    expect(lines.slice(marker).find((line) => line.startsWith("../../seg/"))).toMatch(
+      /^\.\.\/\.\.\/seg\/capture-1\/2\.ts/u,
     );
   });
 
@@ -193,7 +197,7 @@ describe("recording files", () => {
         .where(eq(segments.captureId, "capture-1")),
     );
     const { playlistUrl, playlist } = await recordingPlaylist();
-    const links = playlist.split("\n").filter((line) => line.startsWith("../seg/"));
+    const links = playlist.split("\n").filter((line) => line.startsWith("../../seg/"));
     expect(links).toHaveLength(segmentCount);
 
     const second = await fetch(new URL(links[1] ?? "", playlistUrl));

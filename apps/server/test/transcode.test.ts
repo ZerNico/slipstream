@@ -196,9 +196,31 @@ describe("segment conversion arguments", () => {
     expect(flag(args, "-preset")).toBe("veryfast");
     expect(flag(args, "-b:v")).toBe("3808k");
     expect(flag(args, "-maxrate")).toBe("5712k");
+    expect(flag(args, "-bufsize")).toBe("7616k");
     expect(flag(args, "-g")).toBe("100");
     expect(flag(args, "-fps_mode")).toBe("passthrough");
+    // Timestamps in the 90 kHz clock, so every rung's frames sit where the original's do.
+    expect(flag(args, "-enc_time_base:v")).toBe("1:90000");
     expect(flag(args, "-c:a")).toBe("copy");
+  });
+
+  it("writes High profile at the level the playlist declares, on every encoder", () => {
+    // 720p50 peaking at 1.5x plus a third of its buffer: level 3.2, as CODECS="avc1.640020".
+    for (const [encoder, level] of [
+      ["software", "3.2"],
+      ["nvenc", "3.2"],
+      ["vaapi", "3.2"],
+      ["qsv", "32"],
+    ] as const) {
+      const variant: Variant = {
+        ...field720p,
+        video: { ...field720p.video, encoder } as Variant["video"],
+      };
+      const args = segmentArgs(job({ variant }));
+      expect(flag(args, "-profile:v")).toBe("high");
+      expect(flag(args, "-level:v")).toBe(level);
+      expect(flag(args, "-maxrate")).toBe("5712k");
+    }
   });
 
   it("decodes an open GOP from the previous segment and drops what came before", () => {

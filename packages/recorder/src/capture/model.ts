@@ -90,6 +90,7 @@ export const toStreamInfo = (probed: ProbedStream, probedAt: Instant): StreamInf
       const bitrateKbps = kbps(track.bitrate);
       return {
         codec: track.codec,
+        ...(track.profile === null ? {} : { profile: track.profile }),
         ...(track.channels === null || track.channels < 1 ? {} : { channels: track.channels }),
         ...(track.language === null ? {} : { language: track.language }),
         ...(bitrateKbps === undefined ? {} : { bitrateKbps }),

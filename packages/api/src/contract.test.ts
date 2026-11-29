@@ -6,8 +6,9 @@ import {
   applySourceConfigPatch,
   ChannelId,
   CollectionId,
-  decideTranscode,
+  decideLadder,
   deliveryOf,
+  startPlan,
   HttpUrl,
   type MediaCapabilities,
   PlaybackSessionId,
@@ -304,11 +305,11 @@ const PlaybackHandlers = HttpApiBuilder.group(SlipstreamApi, "playback", (handle
       }
       const id = PlaybackSessionId.make("session-1");
       sessionCapabilities.set(id, payload.capabilities);
-      const plan = decideTranscode({ ...payload, stream: surround, hardware: { encoders: [] } });
+      const rungs = decideLadder({ ...payload, stream: surround, hardware: { encoders: [] } });
       return Effect.succeed({
         id,
-        playlistUrl: "/hls/live/sky.m3u8?token=t",
-        plan,
+        playlistUrl: "/hls/live/sky/ladder-a.m3u8?token=t",
+        rungs,
         expiresAt: now,
       });
     },
@@ -319,7 +320,7 @@ const PlaybackHandlers = HttpApiBuilder.group(SlipstreamApi, "playback", (handle
           new NotFound({ entity: "playbackSession", id: params.playbackSessionId }),
         );
       }
-      const plan = decideTranscode({
+      const rungs = decideLadder({
         stream: surround,
         capabilities,
         quality: payload.quality ?? { _tag: "Auto" },
@@ -328,8 +329,8 @@ const PlaybackHandlers = HttpApiBuilder.group(SlipstreamApi, "playback", (handle
       });
       return Effect.succeed({
         id: params.playbackSessionId,
-        playlistUrl: "/hls/live/sky.m3u8?token=t2",
-        plan,
+        playlistUrl: "/hls/live/sky/ladder-b.m3u8?token=t2",
+        rungs,
         expiresAt: now,
       });
     },
@@ -547,16 +548,19 @@ layer(
           network: "lan",
         },
       });
-      assert.strictEqual(deliveryOf(session.plan).decision, "direct");
+      assert.strictEqual(deliveryOf(startPlan(session.rungs)).decision, "direct");
       const faster = yield* client.playback.updateSession({
         params: { playbackSessionId: session.id },
         payload: { playbackRate: 1.5 },
       });
-      assert.deepStrictEqual(deliveryOf(faster.plan), {
+      assert.deepStrictEqual(deliveryOf(startPlan(faster.rungs)), {
         decision: "audio",
         reasons: ["catchUpPassthrough"],
       });
-      assert.deepInclude(faster.plan?.audio, { _tag: "Encode", channels: 2 });
+      // Every rung carries the same, converted sound.
+      for (const rung of faster.rungs ?? []) {
+        assert.deepInclude(rung.plan.audio, { _tag: "Encode", channels: 2 });
+      }
 
       const tooFast = yield* client.playback
         .updateSession({ params: { playbackSessionId: session.id }, payload: { playbackRate: 16 } })

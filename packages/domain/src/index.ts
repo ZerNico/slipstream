@@ -52,5 +52,6 @@ export * from "./time.ts";
 export * from "./timeline.ts";
 export * from "./title.ts";
 export * from "./transcode.ts";
+export * from "./ladder.ts";
 export * from "./user.ts";
 export * from "./watch-choice.ts";

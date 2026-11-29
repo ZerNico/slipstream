@@ -97,12 +97,22 @@ const started = (runs: FakeRuns, count: number) =>
     while ((yield* Ref.get(runs.started)).length < count) yield* Effect.sleep("5 millis");
   });
 
+/** A session fetching at the channel "ch"'s live edge. */
+const atEdge = (holder: string) => ({ holder, stream: liveStream("ch"), liveEdgeOf: "ch" });
+
+/** A session fetching behind any live edge: its own conversion. */
+const behind = (holder: string) => ({
+  holder,
+  stream: sessionStream(holder),
+  liveEdgeOf: undefined,
+});
+
 describe("Transcoder", () => {
   it.live("converts a segment once for two viewers of the same variant", () =>
     withTranscoder((transcoder, runs, root) =>
       Effect.gen(function* () {
         const segment = request(root, audioOnly);
-        const viewer = { stream: liveStream("ch"), liveEdgeOf: "ch" };
+        const viewer = { holder: "s1", stream: liveStream("ch"), liveEdgeOf: "ch" };
         const first = yield* Effect.forkChild(transcoder.segment(segment, viewer));
         const second = yield* Effect.forkChild(transcoder.segment(segment, viewer));
         yield* started(runs, 1);
@@ -174,14 +184,14 @@ describe("Transcoder", () => {
       Effect.gen(function* () {
         // One per four cores in software, at least one: fill it with distinct conversions.
         let filled = 0;
-        while (!(yield* transcoder.videoBusy(`ch${filled}/x`, "software", "auto"))) {
-          yield* transcoder.touchVideo(`ch${filled}/x`);
+        while (!(yield* transcoder.videoBusy(`s${filled}`, `ch${filled}/x`, "software", "auto"))) {
+          yield* transcoder.hold(`s${filled}`, `ch${filled}/x`);
           filled += 1;
         }
         assert.isAtLeast(filled, 1);
         // Another viewer of a conversion in use shares it; a new one is over the limit.
-        assert.isFalse(yield* transcoder.videoBusy("ch0/x", "software", "auto"));
-        assert.isTrue(yield* transcoder.videoBusy("other/x", "software", "auto"));
+        assert.isFalse(yield* transcoder.videoBusy("new", "ch0/x", "software", "auto"));
+        assert.isTrue(yield* transcoder.videoBusy("new", "other/x", "software", "auto"));
       }),
     ),
   );
@@ -192,13 +202,16 @@ describe("Transcoder", () => {
         // More than "Automatic" allows on any encoder this machine could have.
         const beyond = Math.max(6, Math.floor(availableParallelism() / 4)) + 2;
         for (let index = 0; index < beyond; index += 1) {
-          assert.isFalse(yield* transcoder.videoBusy(`ch${index}/x`, "software", "unlimited"));
-          assert.isFalse(yield* transcoder.videoBusy(`ch${index}/x`, "qsv", "unlimited"));
-          yield* transcoder.touchVideo(`ch${index}/x`);
+          const holder = `s${index}`;
+          assert.isFalse(
+            yield* transcoder.videoBusy(holder, `ch${index}/x`, "software", "unlimited"),
+          );
+          assert.isFalse(yield* transcoder.videoBusy(holder, `ch${index}/x`, "qsv", "unlimited"));
+          yield* transcoder.hold(holder, `ch${index}/x`);
         }
         // The same conversions under a fixed limit are too many; a change applies at once.
-        assert.isTrue(yield* transcoder.videoBusy("next/x", "software", "3"));
-        assert.isFalse(yield* transcoder.videoBusy("next/x", "software", "unlimited"));
+        assert.isTrue(yield* transcoder.videoBusy("next", "next/x", "software", "3"));
+        assert.isFalse(yield* transcoder.videoBusy("next", "next/x", "software", "unlimited"));
       }),
     ),
   );
@@ -206,13 +219,15 @@ describe("Transcoder", () => {
   it.live("refuses a second distinct picture conversion under a limit of one", () =>
     withTranscoder((transcoder) =>
       Effect.gen(function* () {
-        assert.isFalse(yield* transcoder.videoBusy("ch1/x", "nvenc", "1"));
-        yield* transcoder.touchVideo("ch1/x");
+        assert.isFalse(yield* transcoder.videoBusy("s1", "ch1/x", "nvenc", "1"));
+        yield* transcoder.hold("s1", "ch1/x");
         // Its own viewers still share it; anything else is over the limit until it is freed.
-        assert.isFalse(yield* transcoder.videoBusy("ch1/x", "nvenc", "1"));
-        assert.isTrue(yield* transcoder.videoBusy("ch2/x", "nvenc", "1"));
-        yield* transcoder.releaseVideo("ch1/x");
-        assert.isFalse(yield* transcoder.videoBusy("ch2/x", "nvenc", "1"));
+        assert.isFalse(yield* transcoder.videoBusy("s2", "ch1/x", "nvenc", "1"));
+        assert.isTrue(yield* transcoder.videoBusy("s2", "ch2/x", "nvenc", "1"));
+        // The session holding the place may move it to another conversion.
+        assert.isFalse(yield* transcoder.videoBusy("s1", "ch2/x", "nvenc", "1"));
+        yield* transcoder.release("s1");
+        assert.isFalse(yield* transcoder.videoBusy("s2", "ch2/x", "nvenc", "1"));
       }),
     ),
   );
@@ -244,16 +259,19 @@ describe("Transcoder", () => {
         const variant = "x";
         const keys = [conversionKey(conversionStream({ source: live }, "s1"), variant)];
         let filled = 0;
-        while (!(yield* transcoder.videoBusy(keys.at(-1) ?? "", "software", "auto"))) {
-          yield* transcoder.touchVideo(keys.at(-1) ?? "");
+        while (
+          !(yield* transcoder.videoBusy(`h${filled}`, keys.at(-1) ?? "", "software", "auto"))
+        ) {
+          yield* transcoder.hold(`h${filled}`, keys.at(-1) ?? "");
           filled += 1;
           keys.push(conversionKey(`other${filled}`, variant));
         }
         // The same channel and variant played from a recording converts other segments.
         const fromRecording = conversionKey(conversionStream({ source: recording }, "s3"), variant);
-        assert.isTrue(yield* transcoder.videoBusy(fromRecording, "software", "auto"));
+        assert.isTrue(yield* transcoder.videoBusy("s3", fromRecording, "software", "auto"));
         assert.isFalse(
           yield* transcoder.videoBusy(
+            "s5",
             conversionKey(conversionStream({ source: live }, "s5"), variant),
             "software",
             "auto",
@@ -286,7 +304,7 @@ describe("Transcoder", () => {
     withTranscoder((transcoder, runs, root) =>
       Effect.gen(function* () {
         // Two picture jobs at a time, as the setting says; both busy with segments someone waits for.
-        assert.isFalse(yield* transcoder.videoBusy("ch/x", "software", "2"));
+        assert.isFalse(yield* transcoder.videoBusy("s", "ch/x", "software", "2"));
         const slots = 2;
         const waiting = yield* Effect.forEach(
           Array.from({ length: slots }, (_, index) => request(root, smaller, 10 + index)),
@@ -307,7 +325,7 @@ describe("Transcoder", () => {
   it.live("stops a queued conversion when its request leaves, look-ahead or not", () =>
     withTranscoder((transcoder, runs, root) =>
       Effect.gen(function* () {
-        assert.isFalse(yield* transcoder.videoBusy("ch/x", "software", "auto"));
+        assert.isFalse(yield* transcoder.videoBusy("s", "ch/x", "software", "auto"));
         const slots = Math.max(1, Math.floor(availableParallelism() / 4));
         const busy = yield* Effect.forEach(
           Array.from({ length: slots }, (_, index) => request(root, smaller, 20 + index)),
@@ -338,15 +356,70 @@ describe("Transcoder", () => {
         assert.isFalse(atLiveEdge({ startMs: now - 10 * 60_000, durationMs: 6000 }, now));
         // Paused or behind: its own conversion, and no converting ahead.
         yield* transcoder.segment(request(root, smaller, 1), {
+          holder: "behind",
           stream: sessionStream("behind"),
           liveEdgeOf: undefined,
         });
         assert.lengthOf(yield* transcoder.liveInUse("ch"), 0);
         yield* transcoder.segment(request(root, smaller, 2), {
+          holder: "edge",
           stream: liveStream("ch"),
           liveEdgeOf: "ch",
         });
         assert.lengthOf(yield* transcoder.liveInUse("ch"), 1);
+      }),
+    ),
+  );
+
+  it.live("converts the live edge ahead only for the rung a session fetches now", () =>
+    withTranscoder((transcoder, runs, root) =>
+      Effect.gen(function* () {
+        yield* Deferred.succeed(runs.gate, undefined);
+        const names = Effect.map(transcoder.liveInUse("ch"), (list) =>
+          list.map((conversion) => conversion.name).toSorted(),
+        );
+        yield* transcoder.segment(request(root, smaller, 1), atEdge("s1"));
+        yield* transcoder.segment(request(root, smaller, 1), atEdge("s2"));
+        assert.deepStrictEqual(yield* names, [smaller]);
+        // s1 switches to another rung: both rungs have someone at the edge.
+        yield* transcoder.segment(request(root, audioOnly, 2), atEdge("s1"));
+        assert.deepStrictEqual(yield* names, [audioOnly, smaller].toSorted());
+        // s2 follows: the old rung stops converting ahead at once, not after a timeout.
+        yield* transcoder.segment(request(root, audioOnly, 2), atEdge("s2"));
+        assert.deepStrictEqual(yield* names, [audioOnly]);
+        // s1 seeks back, s2 ends: nobody is at the edge any more.
+        yield* transcoder.segment(request(root, audioOnly, 1), {
+          ...atEdge("s1"),
+          liveEdgeOf: undefined,
+        });
+        yield* transcoder.release("s2");
+        assert.deepStrictEqual(yield* names, []);
+      }),
+    ),
+  );
+
+  it.live("moves a session's picture place to the rung it fetches, never holding two", () =>
+    withTranscoder((transcoder, runs, root) =>
+      Effect.gen(function* () {
+        yield* Deferred.succeed(runs.gate, undefined);
+        const high = "h264-software-vbr-4000-1280-720-25000-p_aac-0-2-192";
+        // Two places: s1 converts its High rung, someone else another conversion.
+        yield* transcoder.segment(request(root, high, 1), behind("s1"));
+        yield* transcoder.hold("other", "elsewhere/x");
+        assert.isTrue(yield* transcoder.videoBusy("s2", "s2/x", "software", "2"));
+        // s1 steps down a rung: its place moves with it, so its High rung is free again...
+        yield* transcoder.segment(request(root, smaller, 2), behind("s1"));
+        assert.isTrue(
+          yield* transcoder.videoBusy(
+            "s2",
+            conversionKey(sessionStream("s1"), high),
+            "software",
+            "2",
+          ),
+        );
+        // ...and still only two places are taken: when s1 ends, one frees up.
+        yield* transcoder.release("s1");
+        assert.isFalse(yield* transcoder.videoBusy("s2", "s2/x", "software", "2"));
       }),
     ),
   );

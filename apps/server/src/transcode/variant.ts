@@ -1,15 +1,15 @@
 /**
  * A conversion variant: what ffmpeg does to the video and the audio of every segment of a
- * converting session (`decideTranscode`'s video and audio plans), as a short, URL-safe name.
- * The name sits in the playlist path (`/hls/live/<channel>/<variant>.m3u8`, so another variant
- * is another playlist and players load it afresh) and in the signed segment tokens, and names
- * the converted segments' cache directory. A session that converts nothing has no variant and
- * plays the original segments.
+ * converting rung of a session's ladder (a plan's video and audio), as a short, URL-safe name.
+ * The name is the rung's media playlist (`/hls/live/<channel>/<variant>.m3u8`) and sits in its
+ * signed segment tokens, and names the converted segments' cache directory. A rung that converts
+ * nothing has no variant and plays the original segments (`original.m3u8`).
  *
  *     copy_aac-0-2-192                          video copied, audio track 0 to stereo AAC 192k
  *     copy_track-1                              video copied, only audio track 1 (copied)
  *     h264-qsv-cqp-4000-1280-720-50000-field_copy  video to 720p50 H.264 on Quick Sync
  */
+import { createHash } from "node:crypto";
 import type {
   AudioPlan,
   DeinterlaceMode,
@@ -151,3 +151,23 @@ export const parseVariant = (name: string): Variant | undefined => {
   const variant = { video: parsed.video, audio: parsed.audio };
   return converts(variant) && variantName(variant) === name ? variant : undefined;
 };
+
+/**
+ * The media playlist name of the rung that plays the stored segments as they are
+ * (`/hls/live/<channel>/original.m3u8`); every other rung is named by its variant.
+ */
+export const ORIGINAL_RUNG = "original";
+
+/** A rung's media playlist name: its variant, or {@link ORIGINAL_RUNG}. */
+export const rungName = (plan: Pick<TranscodePlan, "video" | "audio">): string =>
+  variantName(plan) ?? ORIGINAL_RUNG;
+
+/** What a multivariant playlist's name starts with (`/hls/live/<channel>/ladder-<id>.m3u8`). */
+export const LADDER_PREFIX = "ladder-";
+
+/**
+ * A ladder's multivariant playlist name: the same rungs give the same name, so an update that
+ * changes nothing answers with the URL the player has, and another ladder is another URL.
+ */
+export const ladderName = (rungs: ReadonlyArray<string>): string =>
+  `${LADDER_PREFIX}${createHash("sha256").update(rungs.join("\n")).digest("base64url").slice(0, 12)}`;

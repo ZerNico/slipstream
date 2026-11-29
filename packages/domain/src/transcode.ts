@@ -137,16 +137,16 @@ const rung = (level: QualityLevel): QualityRung =>
     level: "original",
   };
 
-/** What "Auto" picks per network before throughput is known (design: quality by situation). */
+/**
+ * The best rung "Auto" offers per network (design: quality by situation): the top of the
+ * session's adaptive ladder, where players start; they step down by themselves.
+ */
 export const autoQualityByNetwork: Readonly<Record<NetworkKind, QualityLevel>> = {
   lan: "original",
   wifi: "original",
   remote: "high",
   mobile: "medium",
 };
-
-/** Share of the measured throughput a stream may use, leaving room for spikes. */
-export const throughputHeadroom = 0.75;
 
 /** A stream up to this factor above a cap still counts as fitting, so 8.3 Mbit/s is not converted for 8. */
 export const bitrateTolerance = 1.1;
@@ -164,10 +164,6 @@ export interface QualityTarget {
 /** What the quality decision reads besides the request. */
 export interface QualityConditions {
   readonly network?: NetworkKind | undefined;
-  /** Throughput the client measured, in kbit/s. */
-  readonly measuredKbps?: number | undefined;
-  /** Bitrate of the original, so "Auto" keeps it when the throughput carries it. */
-  readonly sourceKbps?: number | undefined;
 }
 
 const fromRung = (level: QualityLevel, reason: QualityTarget["reason"]): QualityTarget => {
@@ -175,14 +171,21 @@ const fromRung = (level: QualityLevel, reason: QualityTarget["reason"]): Quality
   return bitrateKbps === undefined ? { level } : { level, bitrateKbps, maxHeight, reason };
 };
 
+/** The target of a named rung; `reason` says why it is capped (the original never is). */
+export const qualityTarget = (
+  level: QualityLevel,
+  reason: QualityTarget["reason"],
+): QualityTarget => fromRung(level, reason);
+
 /** The best rung whose bitrate fits `kbps`; the lowest rung when none does. */
 const rungFitting = (kbps: number): QualityLevel =>
   cappedRungs.find((candidate) => candidate.bitrateKbps <= kbps)?.level ?? "dataSaver";
 
 /**
  * Turns a quality request into a target. "Original" is never capped. An explicit bitrate is
- * taken as asked. "Auto" starts from the network default (at home the original, away High,
- * on mobile data Medium) and steps down when the measured throughput is lower.
+ * taken as asked. "Auto" is the network default (at home the original, away High, on mobile
+ * data Medium): the best rung of the session's ladder (`decideLadder`), below which the player
+ * adapts by itself.
  */
 export const resolveQuality = (
   request: QualityRequest,
@@ -203,14 +206,7 @@ export const resolveQuality = (
     case "Auto": {
       const network = conditions.network;
       const level = network === undefined ? "original" : autoQualityByNetwork[network];
-      const preferred = fromRung(level, network === "mobile" ? "mobileData" : "bandwidth");
-      if (conditions.measuredKbps === undefined) return preferred;
-      const usable = conditions.measuredKbps * throughputHeadroom;
-      const preferredKbps = preferred.bitrateKbps ?? conditions.sourceKbps;
-      if (preferredKbps === undefined || preferredKbps <= usable * bitrateTolerance) {
-        return preferred;
-      }
-      return fromRung(rungFitting(usable), "bandwidth");
+      return fromRung(level, network === "mobile" ? "mobileData" : "bandwidth");
     }
   }
 };
@@ -489,13 +485,41 @@ const copiedAudio = (index: number, capabilities: MediaCapabilities): AudioPlan 
 
 const even = (value: number): number => Math.max(2, Math.round(value / 2) * 2);
 
+/**
+ * The original's bitrate as its stored segments show it: the average over the segments and the
+ * highest of any one segment, in kbit/s (what Apple's validator measures for BANDWIDTH and
+ * AVERAGE-BANDWIDTH). The server reads it from the segment index.
+ */
+export interface SourceRate {
+  readonly averageKbps: number;
+  readonly peakKbps: number;
+}
+
+/** The audio bitrate of a stream's tracks, each as probed or a typical 192 kbit/s. */
+export const audioTracksKbps = (tracks: ReadonlyArray<AudioTrack>): number =>
+  tracks.reduce((sum, track) => sum + (track.bitrateKbps ?? assumedCopiedAudioKbps), 0);
+
+/**
+ * The original's average bitrate: as the segments show it, else as probed, else typical for
+ * its picture height plus its sound.
+ */
+export const sourceKbpsOf = (stream: StreamInfo, rate: SourceRate | undefined): number =>
+  rate?.averageKbps ??
+  stream.bitrateKbps ??
+  (stream.video === undefined ? 0 : typicalBitrateKbps(stream.video.height)) +
+    (stream.audio.length === 0 ? 0 : audioTracksKbps(stream.audio));
+
 /** Everything the decision reads. */
 export interface TranscodeContext {
   readonly stream: StreamInfo;
   readonly capabilities: MediaCapabilities;
   readonly quality: QualityRequest;
   readonly network?: NetworkKind | undefined;
-  readonly measuredKbps?: number | undefined;
+  /**
+   * The original's real bitrate as its stored segments show it (`SourceRate`); without it the
+   * probed bitrate, else a typical one for its picture height.
+   */
+  readonly sourceRate?: SourceRate | undefined;
   /** Playback speed; above 1 while catching up. */
   readonly playbackRate?: number | undefined;
   /** Preferred audio language: an ISO 639-1 or 639-2 code ("de", "deu", "ger"); "" for none. */
@@ -511,13 +535,17 @@ export interface TranscodeContext {
  * the device cannot deinterlace, or the bitrate is above the quality cap. A converted interlaced
  * picture is always deinterlaced.
  */
-export const decideTranscode = (context: TranscodeContext): TranscodePlan => {
+export const decideTranscode = (context: TranscodeContext): TranscodePlan =>
+  planForTarget(context, resolveQuality(context.quality, context));
+
+/**
+ * The plan for one quality target (`decideTranscode` resolves the session's request; the ladder
+ * asks once per rung). Audio does not depend on the target, so every rung of a session gets the
+ * same audio plan.
+ */
+export const planForTarget = (context: TranscodeContext, target: QualityTarget): TranscodePlan => {
   const { stream, capabilities } = context;
-  const sourceKbps =
-    stream.bitrateKbps ??
-    (stream.video === undefined ? 0 : typicalBitrateKbps(stream.video.height)) +
-      assumedCopiedAudioKbps;
-  const target = resolveQuality(context.quality, { ...context, sourceKbps });
+  const sourceKbps = sourceKbpsOf(stream, context.sourceRate);
   const reasons: Array<TranscodeReason> = [];
 
   // Audio first: its bitrate is part of the budget the video gets.
@@ -538,7 +566,11 @@ export const decideTranscode = (context: TranscodeContext): TranscodePlan => {
     if (audioReason === undefined) {
       audio = copiedAudio(index, capabilities);
       if (audio._tag === "CopyTrack") reasons.push("audioLanguage");
-      audioKbps = track.bitrateKbps ?? assumedCopiedAudioKbps;
+      // Copied, every track goes along.
+      audioKbps =
+        audio._tag === "Copy"
+          ? audioTracksKbps(stream.audio)
+          : (track.bitrateKbps ?? assumedCopiedAudioKbps);
     } else {
       reasons.push(audioReason);
       audio = {

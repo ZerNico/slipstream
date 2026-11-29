@@ -35,8 +35,9 @@ export const HlsGrant = Schema.Struct({
    */
   to: Schema.optionalKey(Schema.Number),
   /**
-   * The conversion variant (`transcode/variant.ts`) of a converting session's playlist and
-   * segments; absent for the original.
+   * The playlist the grant opens under its scope: a media playlist's rung (a conversion
+   * variant, `transcode/variant.ts`, or `original`), carried on into its segments, or a
+   * session's multivariant playlist (`ladder-…`).
    */
   x: Schema.optionalKey(Schema.String),
   /**
@@ -49,6 +50,17 @@ export const HlsGrant = Schema.Struct({
    * (`sessionStream`): its own, since it converts segments nobody else asks for.
    */
   k: Schema.optionalKey(Schema.String),
+  /**
+   * The playback session a playlist or segment belongs to: a multivariant playlist lists its
+   * ladder, and a picture conversion counts against the limit once per session, for the rung it
+   * fetches now.
+   */
+  p: Schema.optionalKey(Schema.String),
+  /**
+   * The device plays the original picture: while every picture conversion is in use, a converted
+   * rung's segment comes with the original picture instead (its sound as the rung has it).
+   */
+  o: Schema.optionalKey(Schema.Boolean),
 });
 export type HlsGrant = typeof HlsGrant.Type;
 

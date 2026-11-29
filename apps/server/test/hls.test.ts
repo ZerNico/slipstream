@@ -20,7 +20,7 @@ import { captures, segments } from "../src/db/schema.ts";
 import { LIVE_GRANT_TARGETS } from "../src/hls/service.ts";
 import { makeServer } from "../src/server.ts";
 import { Browser, startTestServer, type TestServer } from "./harness.ts";
-import { testSettings } from "./support.ts";
+import { fetchMedia, rungUris, testSettings } from "./support.ts";
 
 let server: TestServer;
 let admin: Browser;
@@ -111,23 +111,16 @@ const session = async (source: unknown) => {
   return result.json as {
     id: string;
     playlistUrl: string;
-    plan?: { decision: string };
+    rungs?: Array<{ plan: { decision: string } }>;
     startAt?: string;
   };
 };
 
-const fetchPlaylist = async (playlistUrl: string) => {
-  const url = new URL(playlistUrl, server.url);
-  const response = await fetch(url);
-  return {
-    url,
-    status: response.status,
-    type: response.headers.get("content-type"),
-    body: await response.text(),
-  };
-};
+/** A session's playlist as a player plays it: the multivariant playlist's first rung. */
+const fetchPlaylist = (playlistUrl: string) => fetchMedia(playlistUrl, server.url);
 
-const segmentUris = (body: string) => body.split("\n").filter((line) => line.startsWith("../seg/"));
+const segmentUris = (body: string) =>
+  body.split("\n").filter((line) => line.startsWith("../../seg/"));
 
 /** The grant a playlist URL or segment link carries (the token's signed body). */
 const grantOf = (link: string) => {
@@ -190,9 +183,17 @@ describe("recording playlists", () => {
       segmentBytes * segmentCount,
     );
 
-    const { playlistUrl, plan } = await session({ _tag: "Recording", recordingId });
-    expect(plan?.decision ?? "direct").toBe("direct");
-    expect(playlistUrl).toMatch(new RegExp(`^/hls/recordings/${recordingId}\\.m3u8\\?token=`));
+    const { playlistUrl, rungs } = await session({ _tag: "Recording", recordingId });
+    expect(rungs?.map((rung) => rung.plan.decision)).toEqual(["direct"]);
+    // The session's URL is its multivariant playlist, named by its ladder.
+    expect(playlistUrl).toMatch(
+      new RegExp(`^/hls/recordings/${recordingId}/ladder-[\\w-]{12}\\.m3u8\\?token=`),
+    );
+    const master = await fetch(new URL(playlistUrl, server.url));
+    expect(master.headers.get("content-type")).toBe("application/vnd.apple.mpegurl");
+    expect(rungUris(await master.text()).map((uri) => uri.split("?")[0])).toEqual([
+      "original.m3u8",
+    ]);
     const playlist = await fetchPlaylist(playlistUrl);
     expect(playlist.status).toBe(200);
     expect(playlist.type).toBe("application/vnd.apple.mpegurl");
@@ -243,8 +244,13 @@ describe("recording playlists", () => {
     url.searchParams.set("token", "forged.token");
     expect((await fetch(url)).status).toBe(403);
     const other = new URL(playlistUrl, server.url);
-    other.pathname = "/hls/recordings/other.m3u8";
+    other.pathname = other.pathname.replace(recordingId, "other");
     expect((await fetch(other)).status).toBe(403);
+    // A media playlist's token opens only its own rung.
+    const media = await fetchPlaylist(playlistUrl);
+    const rung = new URL(media.url);
+    rung.pathname = rung.pathname.replace("original.m3u8", "copy_aac-0-2-192.m3u8");
+    expect((await fetch(rung)).status).toBe(403);
   });
 
   it("stops a running recording and settles it from the segment index", async () => {
@@ -362,9 +368,14 @@ describe("live and range playlists", () => {
     interface Answer {
       readonly id: string;
       readonly playlistUrl: string;
-      readonly plan?: { decision: string; reasons: string[]; audio: unknown };
+      readonly rungs?: Array<{ plan: { decision: string; reasons: string[]; audio: unknown } }>;
       readonly audioLanguages?: string[];
     }
+    /** The rungs' media playlists the session's multivariant playlist lists. */
+    const rungsOf = async (answer: Answer) =>
+      rungUris(await (await fetch(new URL(answer.playlistUrl, server.url))).text()).map(
+        (uri) => uri.split("?")[0],
+      );
     const open = async (extra: object) => {
       const created = await admin.request("POST", "/api/playback/sessions", {
         source: { _tag: "Live", channelId: bilingualId },
@@ -380,20 +391,23 @@ describe("live and range playlists", () => {
     // radio stream here, so no picture: `none`).
     const browser = await open({ audioLanguage: "de" });
     expect(browser.audioLanguages).toEqual(["en", "de"]);
-    expect(browser.plan).toMatchObject({
+    expect(browser.rungs?.[0]?.plan).toMatchObject({
       decision: "remux",
       reasons: ["audioLanguage"],
       audio: { _tag: "CopyTrack", trackIndex: 1 },
     });
-    expect(browser.playlistUrl).toContain("/none_track-1.m3u8?");
+    expect(await rungsOf(browser)).toEqual(["none_track-1.m3u8"]);
     // Back to the first track: the stored segments again.
     const original = await admin.request("PATCH", `/api/playback/sessions/${browser.id}`, {
       audioLanguage: null,
     });
     expect(original.status).toBe(200);
     const back = original.json as Answer;
-    expect(back.plan).toMatchObject({ decision: "direct", audio: { _tag: "Copy", trackIndex: 0 } });
-    expect(back.playlistUrl).toContain(`/hls/live/${bilingualId}.m3u8?`);
+    expect(back.rungs?.[0]?.plan).toMatchObject({
+      decision: "direct",
+      audio: { _tag: "Copy", trackIndex: 0 },
+    });
+    expect(await rungsOf(back)).toEqual(["original.m3u8"]);
     expect((await admin.request("DELETE", `/api/playback/sessions/${browser.id}`)).status).toBe(
       204,
     );
@@ -403,8 +417,11 @@ describe("live and range playlists", () => {
       capabilities: { ...capabilities, audioTrackSelection: true },
       audioLanguage: "deu",
     });
-    expect(app.plan).toMatchObject({ decision: "direct", audio: { _tag: "Copy", trackIndex: 1 } });
-    expect(app.playlistUrl).toContain(`/hls/live/${bilingualId}.m3u8?`);
+    expect(app.rungs?.[0]?.plan).toMatchObject({
+      decision: "direct",
+      audio: { _tag: "Copy", trackIndex: 1 },
+    });
+    expect(await rungsOf(app)).toEqual(["original.m3u8"]);
     expect((await admin.request("DELETE", `/api/playback/sessions/${app.id}`)).status).toBe(204);
   });
 
@@ -419,8 +436,11 @@ describe("live and range playlists", () => {
     // No stream to open: nothing will report what the channel carries, so nothing is awaited.
     const live = await session({ _tag: "Live", channelId: nowhereId });
     expect(Date.now() - startedAt).toBeLessThan(3000);
-    expect(live.plan).toBeUndefined();
-    expect(live.playlistUrl).toContain(`/hls/live/${nowhereId}.m3u8?`);
+    expect(live.rungs).toBeUndefined();
+    expect(live.playlistUrl).toContain(`/hls/live/${nowhereId}/ladder-`);
+    // Nothing known about it yet: the original, as it is.
+    const master = await (await fetch(new URL(live.playlistUrl, server.url))).text();
+    expect(rungUris(master).map((uri) => uri.split("?")[0])).toEqual(["original.m3u8"]);
     expect((await admin.request("DELETE", `/api/playback/sessions/${live.id}`)).status).toBe(204);
   });
 
@@ -433,12 +453,12 @@ describe("live and range playlists", () => {
     expect(startAt).toBe(range.start);
     const playlist = await fetchPlaylist(playlistUrl);
     expect(segmentUris(playlist.body).map((uri) => uri.split("?")[0])).toEqual([
-      "../seg/capture-1/1.ts",
-      "../seg/capture-1/2.ts",
+      "../../seg/capture-1/1.ts",
+      "../../seg/capture-1/2.ts",
     ]);
     // A range token does not open the live playlist.
     const live = new URL(playlistUrl, server.url);
-    live.pathname = `/hls/live/${channelId}.m3u8`;
+    live.pathname = live.pathname.replace("/hls/range/", "/hls/live/");
     expect((await fetch(live)).status).toBe(403);
   });
 
@@ -664,11 +684,11 @@ describe("live and range playlists", () => {
       `#EXT-X-DISCONTINUITY\n#EXT-X-PROGRAM-DATE-TIME:${new Date(now - 30_000).toISOString()}\n`,
     );
     expect(segmentUris(before.body).map((uri) => uri.split("?")[0])).toEqual([
-      "../seg/first-run/0.ts",
-      "../seg/first-run/1.ts",
-      "../seg/first-run/2.ts",
-      "../seg/second-run/0.ts",
-      "../seg/second-run/1.ts",
+      "../../seg/first-run/0.ts",
+      "../../seg/first-run/1.ts",
+      "../../seg/first-run/2.ts",
+      "../../seg/second-run/0.ts",
+      "../../seg/second-run/1.ts",
     ]);
 
     // Retention drops the old capture: the new one keeps its numbers (3 and 4).
@@ -678,8 +698,8 @@ describe("live and range playlists", () => {
     expect(after.body).toContain("#EXT-X-DISCONTINUITY-SEQUENCE:1\n");
     expect(after.body).not.toContain("#EXT-X-DISCONTINUITY\n");
     expect(segmentUris(after.body).map((uri) => uri.split("?")[0])).toEqual([
-      "../seg/second-run/0.ts",
-      "../seg/second-run/1.ts",
+      "../../seg/second-run/0.ts",
+      "../../seg/second-run/1.ts",
     ]);
     await admin.request("DELETE", `/api/playback/sessions/${live.id}`);
   });
@@ -851,7 +871,7 @@ describe("a playlist URL over a long session", () => {
     const first = created.json as { id: string; playlistUrl: string; expiresAt?: string };
     expect(first.expiresAt).toBeUndefined();
     expect(grantOf(first.playlistUrl).exp).toBeUndefined();
-    const playlistUrl = new URL(first.playlistUrl, shifted.url);
+    const playlistUrl = (await fetchMedia(first.playlistUrl, shifted.url)).url;
     const [link] = segmentUris(await (await fetch(playlistUrl)).text());
     expect(grantOf(link!).exp).toBeUndefined();
 

@@ -10,9 +10,14 @@
  * carry the playback `session`, and every such request keeps that viewer's hold on the capture
  * alive (a viewer that stops fetching is released after the idle timeout).
  *
- * A session that converts (`transcode/`) gets its playlists one directory deeper, named by its
- * variant (`/hls/live/<channel>/<variant>.m3u8`), and the variant travels in its signed tokens:
- * its segment links then serve the converted segment instead of the stored one.
+ * A playback session's URL is its multivariant playlist (`/hls/live/<channel>/ladder-<id>.m3u8`,
+ * `hls/master.ts`), which lists one media playlist per rung of its ladder:
+ * `/hls/live/<channel>/<rung>.m3u8`, the rung being `original` or a conversion variant
+ * (`transcode/`). The rung travels in the media playlist's signed token and on into its segment
+ * tokens: a converting rung's segment links serve the converted segment instead of the stored
+ * one. Only the rung a player fetches is converted, and its session's picture place follows it;
+ * while every place is taken by others, a device that plays the original picture gets the
+ * stored picture for a converted rung's segment (with the rung's sound).
  */
 import { stat } from "node:fs/promises";
 import { Cause, Clock, Effect, Layer, Schedule, Stream } from "effect";
@@ -21,9 +26,17 @@ import { type HlsGrant, Signing } from "../auth/signing.ts";
 import { EventBus } from "../events.ts";
 import { type FileSlice } from "../hls/segment-input.ts";
 import { Hls, insideWindow, parseByteRange, scopes } from "../hls/service.ts";
+import { masterPlaylist } from "../hls/master.ts";
 import { type HlsTarget, Playback } from "../playback/service.ts";
-import { atLiveEdge, liveStream, Transcoder } from "../transcode/service.ts";
-import { parseVariant } from "../transcode/variant.ts";
+import { Settings } from "../settings/service.ts";
+import { atLiveEdge, conversionKey, liveStream, Transcoder } from "../transcode/service.ts";
+import {
+  LADDER_PREFIX,
+  ORIGINAL_RUNG,
+  parseVariant,
+  type Variant,
+  variantName,
+} from "../transcode/variant.ts";
 
 const playlistHeaders = {
   "content-type": "application/vnd.apple.mpegurl",
@@ -91,8 +104,11 @@ export const keepConvertingAhead = (
 
 const routeParam = (name: string) => Effect.map(HttpRouter.params, (params) => params[name] ?? "");
 
-/** The variant a playlist route names; `undefined` on the original's routes. */
+/** The playlist a route names: a session's ladder (`ladder-…`) or a rung of it. */
 const routeVariant = Effect.map(HttpRouter.params, (params) => params["variant"]);
+
+/** Whether a playlist name is a session's multivariant playlist. */
+const isLadder = (name: string | undefined): boolean => name?.startsWith(LADDER_PREFIX) === true;
 
 const playlist = (body: string | undefined) =>
   body === undefined ? notFound : HttpServerResponse.text(body, { headers: playlistHeaders });
@@ -154,7 +170,10 @@ export const HlsRoutes = Layer.effectDiscard(
     const signing = yield* Signing;
     const playback = yield* Playback;
     const transcoder = yield* Transcoder;
+    const settings = yield* Settings;
     const bus = yield* EventBus;
+    /** The rung each session last got the original picture for, so it is logged once. */
+    const servingOriginal = new Map<string, string>();
 
     /**
      * Tells playback that the request's live session (`session` query parameter) is still
@@ -176,8 +195,8 @@ export const HlsRoutes = Layer.effectDiscard(
       });
 
     /**
-     * A playlist's grant: valid for `scope` and for the route's variant (the original's routes
-     * only open grants without one), and its sign-in may still see `target`.
+     * A playlist's grant: valid for `scope` and for the route's playlist (a ladder or a rung),
+     * and its sign-in may still see `target`.
      */
     const authorise = (scope: string, target: HlsTarget) =>
       Effect.gen(function* () {
@@ -187,8 +206,43 @@ export const HlsRoutes = Layer.effectDiscard(
       });
 
     /**
-     * The converted segment for a grant's variant; `undefined` when it cannot be had. `live`:
-     * the request comes from a live playlist (its session rides along).
+     * The picture variant a converted rung's segment is served as: its own, or, while every
+     * picture conversion is in use by others and the device plays the original picture
+     * (`grant.o`), the original picture with the rung's sound (`undefined` then means the
+     * stored segment as it is).
+     */
+    const servedVariant = (
+      grant: typeof HlsGrant.Type,
+      name: string,
+      variant: Variant,
+      holder: string,
+      stream: string,
+    ) =>
+      Effect.gen(function* () {
+        if (variant.video._tag !== "Encode" || grant.o !== true) return { name, variant };
+        const { pictureConversions } = yield* settings.playback;
+        const key = conversionKey(stream, name);
+        if (
+          !(yield* transcoder.videoBusy(holder, key, variant.video.encoder, pictureConversions))
+        ) {
+          servingOriginal.delete(holder);
+          return { name, variant };
+        }
+        if (servingOriginal.get(holder) !== name) {
+          servingOriginal.set(holder, name);
+          yield* Effect.logWarning(
+            "Every picture conversion is in use; serving the original picture",
+          ).pipe(Effect.annotateLogs({ rung: name }));
+        }
+        const original: Variant = { video: { _tag: "Copy" }, audio: variant.audio };
+        const originalName = variantName(original);
+        return originalName === undefined ? undefined : { name: originalName, variant: original };
+      });
+
+    /**
+     * The converted segment for a grant's rung; `undefined` when it cannot be had, `"stored"`
+     * when the stored segment is to be served as it is. `live`: the request comes from a live
+     * playlist (its session rides along).
      */
     const converted = (
       grant: typeof HlsGrant.Type,
@@ -203,9 +257,21 @@ export const HlsRoutes = Layer.effectDiscard(
       live: boolean,
     ) =>
       Effect.gen(function* () {
-        const name = grant.x ?? "";
-        const variant = parseVariant(name);
-        if (variant === undefined) return undefined;
+        const rung = grant.x ?? "";
+        const parsed = parseVariant(rung);
+        if (parsed === undefined) return undefined;
+        // At the live edge everyone watching the channel the same way shares the conversion;
+        // anywhere else (a recording, a range, live behind the edge) the session has its own.
+        const liveEdgeOf =
+          live && grant.c !== undefined && atLiveEdge(segment, yield* Clock.currentTimeMillis)
+            ? grant.c
+            : undefined;
+        // A media playlist's grant carries its session (`p`) and that session's stream (`k`).
+        const stream = liveEdgeOf !== undefined ? liveStream(liveEdgeOf) : (grant.k ?? rung);
+        const holder = grant.p ?? stream;
+        const served = yield* servedVariant(grant, rung, parsed, holder, stream);
+        if (served === undefined) return "stored" as const;
+        const { name, variant } = served;
         const request = {
           name,
           variant,
@@ -214,18 +280,7 @@ export const HlsRoutes = Layer.effectDiscard(
           file: segment.input,
           lookback: yield* hls.sameRunFile(captureId, sequence - 1, segment.runId),
         };
-        // At the live edge everyone watching the channel the same way shares the conversion;
-        // anywhere else (a recording, a range, live behind the edge) the session has its own.
-        const liveEdgeOf =
-          live && grant.c !== undefined && atLiveEdge(segment, yield* Clock.currentTimeMillis)
-            ? grant.c
-            : undefined;
-        // A converting grant always carries its session's stream (`k`).
-        const stream = liveEdgeOf !== undefined ? liveStream(liveEdgeOf) : grant.k;
-        const file = yield* transcoder.segment(
-          request,
-          stream === undefined ? undefined : { stream, liveEdgeOf },
-        );
+        const file = yield* transcoder.segment(request, { holder, stream, liveEdgeOf });
         // A picture is slow to convert: the next segment starts while this one is sent.
         const next =
           variant.video._tag === "Encode"
@@ -272,10 +327,25 @@ export const HlsRoutes = Layer.effectDiscard(
       });
     yield* keepConvertingAhead(bus.segmentsIndexed, convertAhead).pipe(Effect.forkScoped);
 
+    /**
+     * A session's multivariant playlist: the media playlists of its ladder as it is now (the
+     * grant's session, `p`); 404 once the session ended.
+     */
+    const master = (grant: typeof HlsGrant.Type) =>
+      Effect.gen(function* () {
+        if (grant.p === undefined) return notFound;
+        const ladder = yield* playback.ladderOf(grant.p, grant.u);
+        return playlist(ladder === undefined ? undefined : masterPlaylist(ladder));
+      });
+
     const live = Effect.gen(function* () {
       const channelId = yield* routeParam("channelId");
       const grant = yield* authorise(scopes.live(channelId), { _tag: "Channel", channelId });
       if (grant === undefined) return forbidden;
+      if (isLadder(grant.x)) {
+        yield* stillWatching(grant.u);
+        return yield* master(grant);
+      }
       const attempt = Effect.flatMap(stillWatching(grant.u), (sessionId) =>
         hls.live(channelId, grant, sessionId),
       );
@@ -306,7 +376,10 @@ export const HlsRoutes = Layer.effectDiscard(
         recordingId,
       });
       if (grant === undefined) return forbidden;
-      return playlist(yield* hls.recording(recordingId, grant));
+      const media = yield* hls.recording(recordingId, grant);
+      // A deleted recording has no playlist of any kind, even with a token signed before.
+      if (isLadder(grant.x)) return media === undefined ? notFound : yield* master(grant);
+      return playlist(media);
     });
 
     const range = Effect.gen(function* () {
@@ -324,15 +397,13 @@ export const HlsRoutes = Layer.effectDiscard(
         channelId,
       });
       if (grant === undefined) return forbidden;
+      if (isLadder(grant.x)) return yield* master(grant);
       return playlist(yield* hls.range(channelId, from, to, grant));
     });
 
     yield* router.addAll([
-      HttpRouter.route("GET", "/hls/live/:channelId.m3u8", live),
       HttpRouter.route("GET", "/hls/live/:channelId/:variant.m3u8", live),
-      HttpRouter.route("GET", "/hls/recordings/:recordingId.m3u8", recording),
       HttpRouter.route("GET", "/hls/recordings/:recordingId/:variant.m3u8", recording),
-      HttpRouter.route("GET", "/hls/range/:channelId.m3u8", range),
       HttpRouter.route("GET", "/hls/range/:channelId/:variant.m3u8", range),
       HttpRouter.route(
         "GET",
@@ -348,7 +419,9 @@ export const HlsRoutes = Layer.effectDiscard(
           // A segment token opens only the window of the playlist that linked it.
           if (!insideWindow(grant, segment)) return forbidden;
           const liveSession = yield* stillWatching(grant.u);
-          if (grant.x === undefined) return yield* serveFile(segment.file, segment.slice);
+          if (grant.x === undefined || grant.x === ORIGINAL_RUNG || isLadder(grant.x)) {
+            return yield* serveFile(segment.file, segment.slice);
+          }
           const file = yield* converted(
             grant,
             captureId,
@@ -356,6 +429,7 @@ export const HlsRoutes = Layer.effectDiscard(
             segment,
             liveSession !== undefined,
           );
+          if (file === "stored") return yield* serveFile(segment.file, segment.slice);
           // The player retries a segment that could not be converted this time.
           return file === undefined ? unavailable : yield* serveFile(file);
         }),

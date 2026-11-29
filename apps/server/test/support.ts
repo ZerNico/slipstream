@@ -37,3 +37,24 @@ export const testSettings = (
   recorder: { segmentSeconds: 2, endGraceMs: 3000 },
   ...overrides,
 });
+
+/** The media playlist URIs a multivariant playlist lists, in order. */
+export const rungUris = (master: string): string[] =>
+  master.split("\n").filter((line) => line !== "" && !line.startsWith("#"));
+
+/**
+ * Fetches a playlist as a player does: a session's multivariant playlist is followed to its
+ * first rung's media playlist (where players start). `url` is the playlist fetched last.
+ */
+export const fetchMedia = async (playlistUrl: string | URL, base: string) => {
+  let url = new URL(playlistUrl, base);
+  let response = await fetch(url);
+  let body = await response.text();
+  const first = rungUris(body)[0];
+  if (response.status === 200 && body.includes("#EXT-X-STREAM-INF") && first !== undefined) {
+    url = new URL(first, url);
+    response = await fetch(url);
+    body = await response.text();
+  }
+  return { url, status: response.status, type: response.headers.get("content-type"), body };
+};

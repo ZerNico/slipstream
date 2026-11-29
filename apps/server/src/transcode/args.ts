@@ -25,7 +25,17 @@
  * the previous segment is decoded too, so those frames have their reference, and dropped again
  * before the encoder. The encoder is the hardware one the decision picked, else libx264.
  */
-import type { AudioPlan, Encoder, RateControl, VideoPlan } from "@slipstream/domain";
+import {
+  type AudioPlan,
+  type Encoder,
+  encodedPeakFactor,
+  h264Level,
+  h264LevelName,
+  type RateControl,
+  VBR_MAXRATE_FACTOR,
+  VBV_BUFFER_SECONDS,
+  type VideoPlan,
+} from "@slipstream/domain";
 import type { Variant } from "./variant.ts";
 
 /** Samples in one AAC-LC frame. */
@@ -110,31 +120,50 @@ export const uploadFilter = (encoder: Encoder): string =>
         ? "format=nv12"
         : "format=yuv420p";
 
-/** Rate control for an encoder at `kbps` (ignored in constant-quality mode). */
+/**
+ * Rate control for an encoder at `kbps` (ignored in constant-quality mode): VBR peaks at
+ * {@link VBR_MAXRATE_FACTOR} times the target, CBR at the target, both over a buffer of
+ * {@link VBV_BUFFER_SECONDS}, as the ladder's declared bandwidth assumes (`encodedPeakFactor`).
+ */
 export const rateControlArgs = (
   encoder: Encoder,
   mode: RateControl,
   kbps: number,
 ): Array<string> => {
   const bitrate = `${kbps}k`;
-  const peak = `${mode === "cbr" ? kbps : Math.round(kbps * 1.5)}k`;
-  const buffer = `${kbps * 2}k`;
+  const peak = `${mode === "cbr" ? kbps : Math.round(kbps * VBR_MAXRATE_FACTOR)}k`;
+  const buffer = `${kbps * VBV_BUFFER_SECONDS}k`;
+  const capped = ["-b:v", bitrate, "-maxrate", peak, "-bufsize", buffer];
   switch (encoder) {
     case "software":
-      return ["-b:v", bitrate, "-maxrate", peak, "-bufsize", buffer];
+      return capped;
     case "nvenc":
-      return mode === "cqp"
-        ? ["-rc", "constqp", "-qp", "23"]
-        : ["-rc", mode, "-b:v", bitrate, "-maxrate", peak];
+      return mode === "cqp" ? ["-rc", "constqp", "-qp", "23"] : ["-rc", mode, ...capped];
     case "vaapi":
       return mode === "cqp"
         ? ["-rc_mode", "CQP", "-qp", "23"]
-        : ["-rc_mode", mode.toUpperCase(), "-b:v", bitrate, "-maxrate", peak];
+        : ["-rc_mode", mode.toUpperCase(), ...capped];
     case "qsv":
-      return mode === "cqp"
-        ? ["-q:v", "23"]
-        : ["-b:v", bitrate, "-maxrate", peak, "-bufsize", buffer];
+      return mode === "cqp" ? ["-q:v", "23"] : capped;
   }
+};
+
+/**
+ * The profile and level every encoder writes: High, at the lowest level the picture fits
+ * (`h264Level`), so the multivariant playlist's CODECS says what the segments carry. Quick
+ * Sync takes the level as a number (42), the others by name ("4.2").
+ */
+export const profileArgs = (video: EncodeVideo): Array<string> => {
+  const level = h264Level({
+    ...video,
+    peakKbps: video.bitrateKbps * encodedPeakFactor(video.rateControl),
+  });
+  return [
+    "-profile:v",
+    "high",
+    "-level:v",
+    video.encoder === "qsv" ? String(level) : h264LevelName(level),
+  ];
 };
 
 /** The ffmpeg encoder for H.264 on `encoder`. */
@@ -157,13 +186,18 @@ const videoFilter = (video: EncodeVideo, trimFrom: number | undefined): string =
 const videoEncoderArgs = (video: EncodeVideo): Array<string> => [
   "-c:v",
   h264Encoder(video.encoder),
-  ...(video.encoder === "software" ? ["-preset", "veryfast", "-profile:v", "high"] : []),
+  ...(video.encoder === "software" ? ["-preset", "veryfast"] : []),
+  ...profileArgs(video),
   ...rateControlArgs(video.encoder, video.rateControl, video.bitrateKbps),
   "-g",
   String(Math.max(1, Math.round(video.fps * 2))),
-  // Keep every frame's timestamp, so the segment lines up with the original's.
+  // Keep every frame's timestamp, so the segment lines up with the original's (and with every
+  // other rung's): passed through, in the 90 kHz clock MPEG-TS has, not rounded to the frame
+  // rate's grid as the encoder's own time base would.
   "-fps_mode",
   "passthrough",
+  "-enc_time_base:v",
+  "1:90000",
 ];
 
 const audioEncoderArgs = (audio: EncodeAudio, window: AudioWindow | undefined): Array<string> => [

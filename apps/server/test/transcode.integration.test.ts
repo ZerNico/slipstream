@@ -1,9 +1,10 @@
 /**
  * Playback conversion with real ffmpeg: the fake source's AC-3 channel (Filmhaus HD), which a
- * browser cannot play. A browser's live session gets a playlist of its variant whose segments
- * carry AAC and the original H.264, copied packet for packet; the audio timestamps run on
- * without a gap or an overlap across segments; a device that decodes AC-3 gets the original;
- * a range session converts too. No ffmpeg is left afterwards.
+ * browser cannot play. A browser's live session gets a ladder whose rung segments carry AAC and
+ * the original H.264, copied packet for packet; the audio timestamps run on without a gap or an
+ * overlap across segments; a device that decodes AC-3 gets the original; a range session
+ * converts too. Two rungs of one ladder convert the same segment to the same times, so players
+ * switch between them at any segment. No ffmpeg is left afterwards.
  */
 import { execFile, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -13,6 +14,7 @@ import { promisify } from "node:util";
 import { startFakeSource } from "@slipstream/fake-source";
 import { describe, expect, it } from "vitest";
 import { Browser, startTestServer } from "./harness.ts";
+import { rungUris } from "./support.ts";
 
 const run = promisify(execFile);
 const available = (binary: string) => spawnSync(binary, ["-version"]).status === 0;
@@ -77,6 +79,27 @@ const probe = async (file: string): Promise<Probed> =>
 
 const segmentLines = (playlist: string) =>
   playlist.split("\n").filter((line) => line.includes("seg/"));
+
+/** What a session answers: its multivariant playlist and its ladder's rungs, best first. */
+interface Answer {
+  readonly id: string;
+  readonly playlistUrl: string;
+  readonly rungs?: ReadonlyArray<{
+    readonly plan: {
+      readonly decision: string;
+      readonly quality: string;
+      readonly reasons: ReadonlyArray<string>;
+      readonly video: { readonly _tag: string };
+      readonly audio: { readonly _tag: string };
+    };
+  }>;
+}
+
+/** The media playlist URLs a session's multivariant playlist lists, best first. */
+const rungUrls = async (base: string, answer: Answer) => {
+  const master = new URL(answer.playlistUrl, base);
+  return rungUris(await (await fetch(master)).text()).map((uri) => new URL(uri, master));
+};
 
 /** The playlist once it lists `count` segments. */
 const playlistWith = async (url: URL, count: number) => {
@@ -154,14 +177,16 @@ describe.skipIf(!hasFfmpeg)("playback conversion with real ffmpeg", () => {
           capabilities: chrome,
           quality: { _tag: "Original" },
         });
-        const dokuSession = doku.json as { id: string; playlistUrl: string; plan?: unknown };
-        expect(dokuSession.plan).toMatchObject({
+        const dokuSession = doku.json as Answer;
+        expect(dokuSession.rungs).toHaveLength(1);
+        expect(dokuSession.rungs?.[0]?.plan).toMatchObject({
           decision: "video",
           reasons: ["interlaced"],
           video: { _tag: "Encode", encoder: "software", deinterlace: "field", height: 576 },
           audio: { _tag: "Copy" },
         });
-        const dokuUrl = new URL(dokuSession.playlistUrl, server.url);
+        const [dokuUrl] = await rungUrls(server.url, dokuSession);
+        if (dokuUrl === undefined) throw new Error("no rung");
         const dokuLink = segmentLines(await playlistWith(dokuUrl, 2))[1]!;
         const deinterlaced = await probe(await fetchTo(new URL(dokuLink, dokuUrl), "doku.ts"));
         expect(deinterlaced.streams.find((s) => s.codec_type === "video")?.codec_name).toBe("h264");
@@ -178,13 +203,14 @@ describe.skipIf(!hasFfmpeg)("playback conversion with real ffmpeg", () => {
           capabilities: chrome,
           quality: { _tag: "Bitrate", kbps: 2000 },
         });
-        const f1Session = f1.json as { id: string; playlistUrl: string; plan?: unknown };
-        expect(f1Session.plan).toMatchObject({
+        const f1Session = f1.json as Answer;
+        expect(f1Session.rungs?.[0]?.plan).toMatchObject({
           decision: "video",
           reasons: ["requestedQuality"],
           video: { _tag: "Encode", width: 960, height: 540 },
         });
-        const f1Url = new URL(f1Session.playlistUrl, server.url);
+        const [f1Url] = await rungUrls(server.url, f1Session);
+        if (f1Url === undefined) throw new Error("no rung");
         const f1Link = segmentLines(await playlistWith(f1Url, 2))[1]!;
         const small = await probe(await fetchTo(new URL(f1Link, f1Url), "f1.ts"));
         expect(small.streams.find((s) => s.codec_type === "video")).toMatchObject({
@@ -214,21 +240,23 @@ describe.skipIf(!hasFfmpeg)("playback conversion with real ffmpeg", () => {
           quality: { _tag: "Auto" },
         });
         expect(created.status).toBe(200);
-        const session = created.json as {
-          id: string;
-          playlistUrl: string;
-          plan?: { decision: string; reasons: string[]; audio: { _tag: string } };
-        };
-        expect(session.plan).toMatchObject({
+        const session = created.json as Answer;
+        // At home the original picture heads the ladder; every rung converts the sound alike.
+        expect(session.rungs?.[0]?.plan).toMatchObject({
           decision: "audio",
           reasons: ["audioCodecUnsupported"],
           video: { _tag: "Copy" },
           audio: { _tag: "Encode", codec: "aac", channels: 2, bitrateKbps: 192 },
         });
-        expect(session.playlistUrl).toContain(`/hls/live/${filmhaus.id}/copy_aac-0-2-192.m3u8?`);
+        expect(session.playlistUrl).toContain(`/hls/live/${filmhaus.id}/ladder-`);
+        const [liveUrl] = await rungUrls(server.url, session);
+        if (liveUrl === undefined) throw new Error("no rung");
+        expect(liveUrl.pathname).toBe(`/hls/live/${filmhaus.id}/copy_aac-0-2-192.m3u8`);
+        for (const rung of session.rungs ?? []) {
+          expect(rung.plan.audio).toMatchObject({ _tag: "Encode", codec: "aac" });
+        }
 
         // Wait for five segments (two seconds each in tests), then take three in a row.
-        const liveUrl = new URL(session.playlistUrl, server.url);
         const playlist = await playlistWith(liveUrl, 5);
         const links = segmentLines(playlist).slice(1, 4);
         expect(links[0]?.startsWith("../../seg/")).toBe(true);
@@ -264,13 +292,14 @@ describe.skipIf(!hasFfmpeg)("playback conversion with real ffmpeg", () => {
           capabilities: tv,
           quality: { _tag: "Auto" },
         });
-        const directSession = direct.json as { id: string; playlistUrl: string; plan?: unknown };
-        expect(directSession.plan).toMatchObject({ decision: "direct" });
-        expect(directSession.playlistUrl).toContain(`/hls/live/${filmhaus.id}.m3u8?`);
-        const directUrl = new URL(directSession.playlistUrl, server.url);
+        const directSession = direct.json as Answer;
+        expect(directSession.rungs?.[0]?.plan).toMatchObject({ decision: "direct" });
+        const [directUrl] = await rungUrls(server.url, directSession);
+        if (directUrl === undefined) throw new Error("no rung");
+        expect(directUrl.pathname).toBe(`/hls/live/${filmhaus.id}/original.m3u8`);
         const directPlaylist = await (await fetch(directUrl)).text();
         const sameSegment = segmentLines(directPlaylist).find((line) =>
-          line.startsWith(`../${links[1]!.slice("../../".length).split("?")[0]}`),
+          line.startsWith(links[1]!.split("?")[0]!),
         );
         expect(sameSegment).toBeDefined();
         const original = await probe(await fetchTo(new URL(sameSegment!, directUrl), "orig.ts"));
@@ -299,11 +328,10 @@ describe.skipIf(!hasFfmpeg)("playback conversion with real ffmpeg", () => {
           quality: { _tag: "Auto" },
         });
         expect(range.status).toBe(200);
-        const rangeSession = range.json as { id: string; playlistUrl: string };
-        expect(rangeSession.playlistUrl).toContain(
-          `/hls/range/${filmhaus.id}/copy_aac-0-2-192.m3u8?`,
-        );
-        const rangeUrl = new URL(rangeSession.playlistUrl, server.url);
+        const rangeSession = range.json as Answer;
+        const [rangeUrl] = await rungUrls(server.url, rangeSession);
+        if (rangeUrl === undefined) throw new Error("no rung");
+        expect(rangeUrl.pathname).toBe(`/hls/range/${filmhaus.id}/copy_aac-0-2-192.m3u8`);
         const rangeLink = segmentLines(await (await fetch(rangeUrl)).text())[0];
         expect(rangeLink).toBeDefined();
         const rangeProbe = await probe(await fetchTo(new URL(rangeLink!, rangeUrl), "range.ts"));
@@ -353,24 +381,90 @@ describe.skipIf(!hasFfmpeg)("playback conversion with real ffmpeg", () => {
               capabilities: chrome,
               quality: { _tag: "Bitrate", kbps: 2000 },
             })
-          ).json as { id: string; plan?: { decision: string; quality: string } };
+          ).json as Answer;
 
         await limit("1");
         const first = await open("Sportkanal F1 HD");
-        expect(first.plan).toMatchObject({ decision: "video" });
+        expect(first.rungs?.[0]?.plan).toMatchObject({ decision: "video" });
         // A second conversion is over the limit: this browser plays the original picture.
         const second = await open("Filmhaus HD");
-        expect(second.plan).toMatchObject({ quality: "original" });
-        expect(second.plan?.decision).not.toBe("video");
+        expect(second.rungs).toHaveLength(1);
+        expect(second.rungs?.[0]?.plan).toMatchObject({ quality: "original" });
+        expect(second.rungs?.[0]?.plan.decision).not.toBe("video");
 
         // Read live: with no limit the same request converts, next to the first.
         await limit("unlimited");
         const third = await open("Filmhaus HD");
-        expect(third.plan).toMatchObject({ decision: "video" });
+        expect(third.rungs?.[0]?.plan).toMatchObject({ decision: "video" });
 
         for (const session of [first, second, third]) {
           await admin.request("DELETE", `/api/playback/sessions/${session.id}`);
         }
+      } finally {
+        await close();
+      }
+      expect(await ffmpegChildren()).toEqual([]);
+    },
+  );
+  it(
+    "converts one segment for two rungs to the same times, so players switch at any segment",
+    { timeout: 150_000 },
+    async () => {
+      const { server, admin, channel, fetchTo, close } = await setUp();
+      try {
+        // 1080p50 H.264 at 8 Mbit/s away from home: the original heads Medium and Data saver.
+        const created = await admin.request("POST", "/api/playback/sessions", {
+          source: { _tag: "Live", channelId: channel("Sportkanal F1 HD") },
+          capabilities: chrome,
+          quality: { _tag: "Auto" },
+          network: "remote",
+        });
+        expect(created.status).toBe(200);
+        const session = created.json as Answer;
+        expect(session.rungs?.map((rung) => rung.plan.quality)).toEqual([
+          "original",
+          "medium",
+          "dataSaver",
+        ]);
+        const [original, medium, dataSaver] = await rungUrls(server.url, session);
+        if (original === undefined || medium === undefined || dataSaver === undefined) {
+          throw new Error("expected three rungs");
+        }
+        await playlistWith(original, 3);
+        // Every rung lists the same segments; take the same one from each.
+        const lists = await Promise.all(
+          [original, medium, dataSaver].map(async (url) =>
+            segmentLines(await (await fetch(url)).text()),
+          ),
+        );
+        const paths = lists.map((list) => list.map((line) => line.split("?")[0]));
+        expect(paths[1]).toEqual(paths[0]);
+        expect(paths[2]).toEqual(paths[0]);
+        const index = 1;
+        const probes = await Promise.all(
+          [original, medium, dataSaver].map(async (url, rung) =>
+            probe(await fetchTo(new URL(lists[rung]![index]!, url), `rung-${rung}.ts`)),
+          ),
+        );
+        const heights = probes.map(
+          (probed) => probed.streams.find((stream) => stream.codec_type === "video")?.height,
+        );
+        expect(heights).toEqual([1080, 720, 540]);
+        // The same picture times (`-copyts`) and the same sound, frame for frame.
+        const times = (probed: Probed, type: string) =>
+          probed.packets
+            .filter((packet) => packet.codec_type === type)
+            .map((packet) => packet.pts)
+            .toSorted((a, b) => a - b);
+        const [reference, ...others] = probes;
+        for (const other of others) {
+          expect(times(other, "video")[0]).toBe(times(reference!, "video")[0]);
+          expect(times(other, "video")).toHaveLength(times(reference!, "video").length);
+          expect(times(other, "audio")).toEqual(times(reference!, "audio"));
+        }
+        expect((await admin.request("DELETE", `/api/playback/sessions/${session.id}`)).status).toBe(
+          204,
+        );
       } finally {
         await close();
       }

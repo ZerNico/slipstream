@@ -19,6 +19,8 @@ export type VideoTrack = typeof VideoTrack.Type;
 /** One probed audio track. */
 export const AudioTrack = Schema.Struct({
   codec: Schema.String,
+  /** The codec profile as ffprobe names it ("LC", "HE-AAC", "HE-AACv2"); tells AAC kinds apart. */
+  profile: Schema.optionalKey(Schema.String),
   channels: Schema.optionalKey(PositiveInt),
   language: Schema.optionalKey(Schema.String),
   bitrateKbps: Schema.optionalKey(NonNegativeInt),

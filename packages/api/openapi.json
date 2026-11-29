@@ -8514,8 +8514,11 @@
           "playlistUrl": {
             "type": "string"
           },
-          "plan": {
-            "$ref": "#/components/schemas/TranscodePlan"
+          "rungs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackRung"
+            }
           },
           "startAt": {
             "type": "string"
@@ -8530,6 +8533,46 @@
         "required": [
           "id",
           "playlistUrl"
+        ],
+        "additionalProperties": false
+      },
+      "PlaybackRung": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/TranscodePlan"
+          },
+          "bandwidthKbps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "averageBandwidthKbps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "frameRate": {
+            "type": "number"
+          },
+          "codecs": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan",
+          "bandwidthKbps",
+          "averageBandwidthKbps"
         ],
         "additionalProperties": false
       },
@@ -8808,11 +8851,6 @@
               "remote"
             ]
           },
-          "measuredKbps": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991
-          },
           "playbackRate": {
             "type": "number",
             "minimum": 0.25,
@@ -8974,11 +9012,6 @@
               "mobile",
               "remote"
             ]
-          },
-          "measuredKbps": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991
           },
           "playbackRate": {
             "type": "number",
@@ -9230,6 +9263,9 @@
         "type": "object",
         "properties": {
           "codec": {
+            "type": "string"
+          },
+          "profile": {
             "type": "string"
           },
           "channels": {

@@ -2,24 +2,29 @@
  * Playback: sessions that hand out signed playlist URLs and hold a
  * live viewer's place on a capture, plus resume positions and continue watching per user.
  *
- * Each session runs the transcode decision (`decideTranscode`) over what ffprobe sees in the
- * stored segments, the client's capabilities and the detected hardware, and runs it again when
- * the client updates the session (catch-up speed, quality, throughput).
+ * Each session decides its adaptive ladder (`decideLadder`) over what ffprobe sees in the stored
+ * segments, their measured bitrate, the client's capabilities and the detected hardware, and
+ * decides it again when the client updates the session (catch-up speed, quality, audio
+ * language). The session hands out its multivariant playlist; the player adapts between the
+ * rungs by itself.
  *
  * Playlist tokens live as long as the sign-in that asked for them (no expiry of their own, as
  * with Plex and Jellyfin): a range opens exactly its range, a recording its retained range as it
  * is at each request, live the DVR window. Every playlist request checks again that the sign-in
  * still holds and its user still sees what plays (`admits`). An update answers with a new
- * playlist URL only because its delivery may have changed. Sessions nobody ended are forgotten
- * once unused for {@link SESSION_IDLE_MILLIS}.
+ * playlist URL only when its ladder changed (the URL names it, `ladderName`). Sessions nobody
+ * ended are forgotten once unused for {@link SESSION_IDLE_MILLIS}.
  *
- * A session whose plan converts the audio or the picture gets a playlist for its conversion
- * variant (`transcode/variant.ts`): its segments are converted one by one as players fetch them
- * (`Transcoder`). Another plan on an update is another variant and so another playlist URL,
- * which players load afresh where they were. While as many sessions convert their picture as
- * the server allows, a new one whose device plays the original picture gets it
- * (`withOriginalVideo`, logged); one that cannot waits for the converter's picture jobs. A
- * remux-only plan never happens for the stored MPEG-TS segments and plays the original.
+ * Every rung has its own media playlist, named by its conversion variant
+ * (`transcode/variant.ts`) or `original`, with its own signed token; a converting rung's
+ * segments are converted one by one as players fetch them (`Transcoder`), so only the rung a
+ * player plays costs anything. A session whose every rung converts the picture holds a place
+ * against the server's limit from the start; while as many sessions convert their picture as
+ * the server allows, a new one whose device plays the original picture gets the original alone
+ * (`withOriginalVideo`, logged), one that cannot waits for the converter's picture jobs. A
+ * session whose ladder includes the original takes a place only when its player switches to a
+ * converted rung (the segment routes). A remux-only plan never happens for the stored MPEG-TS
+ * segments and plays the original.
  *
  * The decision needs to know what the stream carries; a live session on a channel that was
  * never captured before waits for its first segment, so it does not start on the original
@@ -43,7 +48,7 @@ import { probe } from "@slipstream/recorder";
 import {
   audioLanguagesOf,
   ChannelId,
-  decideTranscode,
+  decideLadder,
   type Instant,
   isAnchor,
   PlaybackSessionId,
@@ -51,11 +56,14 @@ import {
   qualityRequest,
   qualitySituation,
   sessionQuality,
+  type PlaybackRung,
   type PlaybackTarget,
   ProgrammeId,
   RecordingId,
+  rungOf,
   softwareOnly,
   SourceId,
+  type SourceRate,
   type TimeRange,
   watchingVerdict,
   type TranscodePlan,
@@ -64,8 +72,9 @@ import {
   withOriginalVideo,
 } from "@slipstream/domain";
 import { EventBus } from "../events.ts";
+import { type MasterEntry } from "../hls/master.ts";
 import { conversionKey, liveStream, sessionStream, Transcoder } from "../transcode/service.ts";
-import { variantName } from "../transcode/variant.ts";
+import { ladderName, ORIGINAL_RUNG, rungName, variantName } from "../transcode/variant.ts";
 import { Auth, type RequestOrigin } from "../auth/service.ts";
 import { type HlsGrant, Signing } from "../auth/signing.ts";
 import { ServerConfig } from "../config.ts";
@@ -136,15 +145,67 @@ interface OpenSession {
   readonly origin: RequestOrigin;
   /** How it is delivered, as last decided. */
   readonly decision: Decision;
+  /** Its multivariant playlist's lines: each rung with its signed media playlist URI. */
+  readonly ladder: ReadonlyArray<MasterEntry>;
 }
 
-/** A session's delivery: the plan the client sees, and the variant that converts it. */
+/** One rung of a session's ladder and its media playlist's name (`rungName`). */
+interface NamedRung {
+  readonly name: string;
+  readonly rung: PlaybackRung;
+}
+
+/** A session's delivery: its ladder, best first, and what the client is told about the stream. */
 interface Decision {
-  readonly plan?: TranscodePlan;
-  readonly variant?: string;
+  /** Absent while nothing is known about the stream: it then plays the original as it is. */
+  readonly rungs?: ReadonlyArray<NamedRung>;
+  /**
+   * The device plays the original picture: a converted rung's segment comes with it instead
+   * while every picture conversion is in use.
+   */
+  readonly originalPicture?: boolean;
   /** The stream's audio languages when it has more than one (`audioLanguagesOf`). */
   readonly audioLanguages?: readonly string[];
 }
+
+/**
+ * What the multivariant playlist says of the original before anything is known about the stream
+ * (a live channel whose capture has not reported yet): a typical HD broadcast.
+ */
+const UNKNOWN_RUNG = { bandwidthKbps: 12_000, averageBandwidthKbps: 8000 } as const;
+
+/** How many of the newest segments a live session's measured bitrate (`segmentRate`) reads. */
+const RATE_SEGMENTS = 100;
+
+/**
+ * The original's bitrate as its segments show it: the average over them and the highest of any
+ * one, in kbit/s (`SourceRate`). Segments under a second long (a run's last) are left out, so
+ * one tiny segment does not decide the peak; `undefined` without any.
+ */
+export const segmentRate = (
+  rows: ReadonlyArray<{ readonly bytes: number; readonly durationMs: number }>,
+): SourceRate | undefined => {
+  const usable = rows.filter((row) => row.durationMs >= 1000 && row.bytes > 0);
+  if (usable.length === 0) return undefined;
+  const bits = usable.reduce((sum, row) => sum + row.bytes * 8, 0);
+  const millis = usable.reduce((sum, row) => sum + row.durationMs, 0);
+  const average = bits / millis;
+  const peak = Math.max(...usable.map((row) => (row.bytes * 8) / row.durationMs));
+  return { averageKbps: Math.ceil(average), peakKbps: Math.ceil(Math.max(peak, average)) };
+};
+
+/**
+ * A rung's plan as the client is told: the stored segments are MPEG-TS already, so a plan that
+ * would only repackage them plays them as they are (direct).
+ */
+const asServed = (plan: TranscodePlan): TranscodePlan =>
+  variantName(plan) !== undefined || plan.decision === "direct"
+    ? plan
+    : {
+        ...plan,
+        decision: "direct",
+        reasons: plan.reasons.filter((reason) => reason !== "containerUnsupported"),
+      };
 
 /** How long a new live session waits for the first segment of a channel never captured before. */
 const FIRST_SEGMENT_WAIT = "20 seconds";
@@ -404,6 +465,42 @@ const makePlayback = Effect.gen(function* () {
       return probed;
     });
 
+  /** The measured bitrate of the stored segments a session plays (`segmentRate`). */
+  const sourceRateFor = (source: PlaybackSessionRequest["source"]) =>
+    Effect.gen(function* () {
+      let window: { channelId: string; fromMs: number; toMs: number } | undefined;
+      switch (source._tag) {
+        case "Live":
+          window = { channelId: source.channelId, fromMs: 0, toMs: Number.MAX_SAFE_INTEGER };
+          break;
+        case "Recording": {
+          const row = yield* recordingRow(source.recordingId);
+          window =
+            row === undefined
+              ? undefined
+              : { channelId: row.channelId, fromMs: row.startMs, toMs: row.endMs };
+          break;
+        }
+        case "Range":
+          window = {
+            channelId: source.channelId,
+            fromMs: DateTime.toEpochMillis(source.range.start),
+            toMs: DateTime.toEpochMillis(source.range.end),
+          };
+          break;
+      }
+      if (window === undefined) return undefined;
+      const rows = yield* read
+        .select({ bytes: segments.bytes, durationMs: segments.durationMs })
+        .from(segments)
+        .innerJoin(captures, eq(captures.id, segments.captureId))
+        .where(overlapping(window.channelId, window.fromMs, window.toMs))
+        .orderBy(desc(segments.startMs))
+        .limit(RATE_SEGMENTS)
+        .pipe(Effect.orDie);
+      return segmentRate(rows);
+    });
+
   /**
    * The quality a session aims for and the network it is judged by: the device's own choice, or
    * for its "Household default" (`Auto`) the household's default where it plays from
@@ -448,8 +545,10 @@ const makePlayback = Effect.gen(function* () {
         );
 
   /**
-   * How a session on `channelId` is delivered: the plan (absent while nothing is known about
-   * the stream), and the variant that converts it, if anything converts.
+   * How a session on `channelId` is delivered: its ladder (absent while nothing is known about
+   * the stream), each rung named by the variant that converts it or `original`. A ladder whose
+   * every rung converts the picture holds a place against the server's limit from the start;
+   * when none is free, a device that plays the original picture gets it alone.
    */
   const decide = (
     channelId: string | undefined,
@@ -462,53 +561,63 @@ const makePlayback = Effect.gen(function* () {
       if (stream === undefined) return {} satisfies Decision;
       const languages = audioLanguagesOf(stream.audio.map((track) => track.language));
       const known: Decision = languages === undefined ? {} : { audioLanguages: languages };
-      const planned: TranscodePlan = decideTranscode({
+      const sourceRate = yield* sourceRateFor(request.source);
+      let rungs = decideLadder({
         stream,
         capabilities: request.capabilities,
         ...(yield* qualityFor(request, origin)),
-        measuredKbps: request.measuredKbps,
         playbackRate: request.playbackRate,
         audioLanguage: request.audioLanguage,
         hardware: (yield* hardware.caps) ?? softwareOnly,
+        sourceRate,
       });
-      let plan = planned;
-      // A live picture conversion is shared by everyone converting the channel the same way.
-      const key = conversionKey(conversionStream(request, sessionId), variantName(planned) ?? "");
-      if (planned.video._tag === "Encode") {
+      const top = rungs[0];
+      if (top === undefined) return known;
+      const originalPicture = withOriginalVideo(top.plan) !== undefined;
+      if (
+        top.plan.video._tag === "Encode" &&
+        rungs.every((rung) => rung.plan.video._tag === "Encode")
+      ) {
+        // The player starts on the first rung; a live one is shared with the channel's viewers.
+        const key = conversionKey(conversionStream(request, sessionId), rungName(top.plan));
         const { pictureConversions } = yield* settings.playback;
-        if (yield* transcoder.videoBusy(key, planned.video.encoder, pictureConversions)) {
-          const original = withOriginalVideo(planned);
+        if (
+          yield* transcoder.videoBusy(sessionId, key, top.plan.video.encoder, pictureConversions)
+        ) {
+          const original = withOriginalVideo(top.plan);
           yield* Effect.logWarning(
             original === undefined
               ? "Every picture conversion is in use; this one waits its turn"
               : "Every picture conversion is in use; serving the original picture",
-          ).pipe(Effect.annotateLogs({ reasons: planned.reasons.join(",") }));
-          plan = original ?? planned;
+          ).pipe(Effect.annotateLogs({ reasons: top.plan.reasons.join(",") }));
+          if (original !== undefined) rungs = [rungOf(original, stream, sourceRate)];
+        } else {
+          yield* transcoder.hold(sessionId, key);
         }
       }
-      const variant = variantName(plan);
-      if (variant === undefined && plan.decision !== "direct") {
-        // Only repackaging: the stored segments are MPEG-TS already.
-        yield* Effect.logInfo("Serving the original segments").pipe(
-          Effect.annotateLogs({ wanted: plan.decision, reasons: plan.reasons.join(",") }),
-        );
-        return known satisfies Decision;
-      }
-      if (plan.video._tag === "Encode") yield* transcoder.touchVideo(key);
-      if (variant !== undefined) {
+      const named = rungs.map((rung) => ({
+        name: rungName(rung.plan),
+        rung: { ...rung, plan: asServed(rung.plan) },
+      }));
+      const converting = named.filter((rung) => rung.name !== ORIGINAL_RUNG);
+      if (converting.length > 0) {
         yield* Effect.logInfo("Converting playback").pipe(
-          Effect.annotateLogs({ channelId, variant, reasons: plan.reasons.join(",") }),
+          Effect.annotateLogs({
+            channelId,
+            rungs: named.map((rung) => rung.name).join(" "),
+            reasons: top.plan.reasons.join(","),
+          }),
         );
       }
-      return (
-        variant === undefined ? { ...known, plan } : { ...known, plan, variant }
-      ) satisfies Decision;
+      return { ...known, rungs: named, originalPicture } satisfies Decision;
     });
 
   const respond = (id: string, session: OpenSession): PlaybackSession => ({
     id: PlaybackSessionId.make(id),
     playlistUrl: session.playlistUrl,
-    ...(session.decision.plan === undefined ? {} : { plan: session.decision.plan }),
+    ...(session.decision.rungs === undefined
+      ? {}
+      : { rungs: session.decision.rungs.map((named) => named.rung) }),
     ...(session.startAt === undefined ? {} : { startAt: session.startAt }),
     ...(session.decision.audioLanguages === undefined
       ? {}
@@ -672,56 +781,81 @@ const makePlayback = Effect.gen(function* () {
     source._tag === "Recording" ? stored?.recording.channelId : source.channelId;
 
   /**
-   * A signed playlist path for `source`: a live window, a recording's retained range, or the
-   * requested range from no earlier than `floor` (see `rangeFloor`). `sessionId` is the
-   * playback session (live hold), `client` the sign-in the token dies with. A converting
-   * session's playlist is named by its `variant`, which its tokens carry.
+   * The signed playlists of a session on `source`: the multivariant playlist's path (named by
+   * its ladder, `ladderName`) and its lines, one media playlist per rung, each with its own
+   * token. Live is the DVR window, a recording its retained range at each request, a range the
+   * requested range from no earlier than `floor` (see `rangeFloor`). `sessionId` is the playback
+   * session (live hold, the ladder, the picture place), `client` the sign-in the tokens die
+   * with. A media playlist's token carries its rung (`x`), which its segment tokens carry on.
    */
-  const playlistPath = (
+  const playlistLinks = (
     actor: User,
     source: PlaybackSessionRequest["source"],
     stored: Effect.Success<ReturnType<typeof requireSource>>,
     sessionId: string,
     client: PlaybackClient,
     floor: number | undefined,
-    variant: string | undefined,
-  ): string => {
+    decision: Decision,
+  ): { readonly path: string; readonly ladder: ReadonlyArray<MasterEntry> } => {
     const channelId = channelOf(source, stored);
-    const base = {
-      u: actor.id,
-      sid: client.sessionId,
-      ...(variant === undefined ? {} : { x: variant }),
-      ...(variant === undefined || channelId === undefined ? {} : { c: channelId }),
-      ...(variant === undefined ? {} : { k: sessionStream(sessionId) }),
-    };
-    const file = (id: string) =>
-      `${encodeURIComponent(id)}${variant === undefined ? "" : `/${variant}`}.m3u8`;
+    const rungs: ReadonlyArray<{ name: string; rung: PlaybackRung | typeof UNKNOWN_RUNG }> =
+      decision.rungs ?? [{ name: ORIGINAL_RUNG, rung: UNKNOWN_RUNG }];
+    const ladder = ladderName(rungs.map((rung) => rung.name));
+    let directory: string;
+    let query: string;
+    let grant: Pick<HlsGrant, "s" | "from" | "to">;
     switch (source._tag) {
-      case "Live": {
-        const token = signing.signGrant({ ...base, s: scopes.live(source.channelId) });
+      case "Live":
+        directory = `/hls/live/${encodeURIComponent(source.channelId)}`;
         // The session id lets the HLS routes tell the recorder this viewer is still watching.
-        return `/hls/live/${file(source.channelId)}?session=${sessionId}&token=${token}`;
-      }
-      case "Recording": {
+        query = `session=${sessionId}&`;
+        grant = { s: scopes.live(source.channelId) };
+        break;
+      case "Recording":
         // No window: the playlist is the recording's retained range at each request.
-        const token = signing.signGrant({ ...base, s: scopes.recording(source.recordingId) });
-        return `/hls/recordings/${file(source.recordingId)}?token=${token}`;
-      }
+        directory = `/hls/recordings/${encodeURIComponent(source.recordingId)}`;
+        query = "";
+        grant = { s: scopes.recording(source.recordingId) };
+        break;
       case "Range": {
         const from = DateTime.toEpochMillis(source.range.start);
         const to = DateTime.toEpochMillis(source.range.end);
+        directory = `/hls/range/${encodeURIComponent(source.channelId)}`;
+        query = `from=${from}&to=${to}&`;
         // The scope names the range asked for; the window it opens starts no earlier than
         // the floor when the session began or was last updated.
-        const opens = Math.min(to, Math.max(from, floor ?? from));
-        const token = signing.signGrant({
-          ...base,
+        grant = {
           s: scopes.range(source.channelId, from, to),
-          from: opens,
+          from: Math.min(to, Math.max(from, floor ?? from)),
           to,
-        });
-        return `/hls/range/${file(source.channelId)}?from=${from}&to=${to}&token=${token}`;
+        };
+        break;
       }
     }
+    const sign = (x: string, extra: Partial<HlsGrant> = {}) =>
+      signing.signGrant({
+        u: actor.id,
+        sid: client.sessionId,
+        p: sessionId,
+        ...grant,
+        x,
+        ...extra,
+      });
+    return {
+      path: `${directory}/${ladder}.m3u8?${query}token=${sign(ladder)}`,
+      ladder: rungs.map(({ name, rung }) => ({
+        rung,
+        uri: `${encodeURIComponent(name)}.m3u8?${query}token=${sign(name, {
+          ...(channelId === undefined ? {} : { c: channelId }),
+          k: sessionStream(sessionId),
+          ...(decision.originalPicture === true &&
+          "plan" in rung &&
+          rung.plan.video._tag === "Encode"
+            ? { o: true }
+            : {}),
+        })}`,
+      })),
+    };
   };
 
   const createSession = Effect.fn("Playback.createSession")(function* (
@@ -787,11 +921,12 @@ const makePlayback = Effect.gen(function* () {
       client.origin,
       yield* firstStreamInfo(source, holding),
     );
-    const path = playlistPath(actor, source, stored, id, client, floor, decision.variant);
+    const links = playlistLinks(actor, source, stored, id, client, floor, decision);
     const session: OpenSession = {
       userId: actor.id,
       request,
-      playlistUrl: link(path),
+      playlistUrl: link(links.path),
+      ladder: links.ladder,
       startAt: startAt === undefined ? undefined : toInstant(startAt),
       createdAt: now,
       seenAt: now,
@@ -865,12 +1000,13 @@ const makePlayback = Effect.gen(function* () {
         client.origin,
         yield* streamInfoFor(source),
       );
-      const path = playlistPath(actor, source, stored, sessionId, client, floor, decision.variant);
+      const links = playlistLinks(actor, source, stored, sessionId, client, floor, decision);
       const next: OpenSession = {
         ...session,
         request,
         origin: client.origin,
-        playlistUrl: link(path),
+        playlistUrl: link(links.path),
+        ladder: links.ladder,
         seenAt: yield* Clock.currentTimeMillis,
         decision,
       };
@@ -879,28 +1015,15 @@ const makePlayback = Effect.gen(function* () {
       return respond(sessionId, next);
     });
 
-  /** The picture conversion a session holds a place for, if its delivery converts the picture. */
-  const heldConversion = (sessionId: string, session: OpenSession) =>
-    session.decision.variant === undefined || session.decision.plan?.video?._tag !== "Encode"
-      ? undefined
-      : conversionKey(conversionStream(session.request, sessionId), session.decision.variant);
-
-  /** Forgets a session and lets go of its capture (a conversion stops when nobody fetches). */
+  /** Forgets a session and lets go of its capture and its picture place. */
   const close = (sessionId: string, session: OpenSession) =>
     Effect.gen(function* () {
-      const remaining = yield* Ref.modify(sessions, (map) => {
+      yield* Ref.update(sessions, (map) => {
         const next = new Map(map);
         next.delete(sessionId);
-        return [next, next] as const;
+        return next;
       });
-      // Free the session's picture conversion now unless another session still converts the same.
-      const held = heldConversion(sessionId, session);
-      if (
-        held !== undefined &&
-        ![...remaining].some(([id, other]) => heldConversion(id, other) === held)
-      ) {
-        yield* transcoder.releaseVideo(held);
-      }
+      yield* transcoder.release(sessionId);
       if (session.request.source._tag === "Live") yield* recorder.releaseLive(sessionId);
     });
 
@@ -1055,9 +1178,20 @@ const makePlayback = Effect.gen(function* () {
       return user !== undefined && user.id === grant.u ? user : undefined;
     });
 
+  /**
+   * The lines of a session's multivariant playlist, for the user its grant was signed for;
+   * `undefined` for a session that ended or is someone else's.
+   */
+  const ladderOf = (sessionId: string, userId: string) =>
+    Effect.map(Ref.get(sessions), (map) => {
+      const session = map.get(sessionId);
+      return session === undefined || session.userId !== userId ? undefined : session.ladder;
+    });
+
   return {
     createSession,
     updateSession,
+    ladderOf,
     admits,
     /** Whether a grant's sign-in still holds (checked for every segment). */
     signedIn: (grant: HlsGrant) => Effect.map(signedInAs(grant), (user) => user !== undefined),

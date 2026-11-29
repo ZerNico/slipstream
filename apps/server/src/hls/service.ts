@@ -72,9 +72,10 @@ const makeHls = Effect.gen(function* () {
   /**
    * Segment URIs carrying a capture token limited to `window` that dies with the playlist
    * token's sign-in, plus the live session id when there is one (so segment
-   * fetches count as the viewer still watching). A converting playlist's tokens carry its
-   * variant and playback session too, and the playlist sits one directory deeper
-   * (`<kind>/<id>/<variant>.m3u8`).
+   * fetches count as the viewer still watching). A media playlist's tokens carry its rung
+   * (`x`, a conversion variant or `original`), its playback session and how its picture place
+   * counts (`p`, `k`, `c`, `o`); media playlists sit one directory below their kind
+   * (`<kind>/<id>/<rung>.m3u8`).
    */
   const segmentUri = (grant: typeof HlsGrant.Type, window: Window, sessionId?: string) => {
     const session = sessionId === undefined ? "" : `session=${encodeURIComponent(sessionId)}&`;
@@ -90,6 +91,8 @@ const makeHls = Effect.gen(function* () {
           ...(grant.x === undefined ? {} : { x: grant.x }),
           ...(grant.c === undefined ? {} : { c: grant.c }),
           ...(grant.k === undefined ? {} : { k: grant.k }),
+          ...(grant.p === undefined ? {} : { p: grant.p }),
+          ...(grant.o === undefined ? {} : { o: grant.o }),
           from: window.fromMs,
           to: window.toMs,
         });

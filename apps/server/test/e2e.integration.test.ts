@@ -12,6 +12,7 @@ import { promisify } from "node:util";
 import { startFakeSource } from "@slipstream/fake-source";
 import { describe, expect, it } from "vitest";
 import { Browser, startTestServer } from "./harness.ts";
+import { fetchMedia } from "./support.ts";
 
 const run = promisify(execFile);
 /** ffmpeg and ffprobe are system tools (AGENTS.md), not package dependencies. */
@@ -115,10 +116,9 @@ describe.skipIf(!hasFfmpeg)("recording and live with real ffmpeg", () => {
         });
         expect(session.status).toBe(200);
         const { playlistUrl } = session.json as { playlistUrl: string };
-        const playlistLocation = new URL(playlistUrl, server.url);
-        const playlist = await (await fetch(playlistLocation)).text();
+        const { url: playlistLocation, body: playlist } = await fetchMedia(playlistUrl, server.url);
         expect(playlist).toContain("#EXT-X-PLAYLIST-TYPE:EVENT");
-        const segmentUri = playlist.split("\n").find((line) => line.startsWith("../seg/"));
+        const segmentUri = playlist.split("\n").find((line) => line.startsWith("../../seg/"));
         expect(segmentUri).toBeDefined();
         const segment = await fetch(new URL(segmentUri!, playlistLocation));
         expect(segment.status).toBe(200);
@@ -163,20 +163,23 @@ describe.skipIf(!hasFfmpeg)("recording and live with real ffmpeg", () => {
         });
         expect(live.status).toBe(200);
         const liveSession = live.json as { id: string; playlistUrl: string };
-        const liveLocation = new URL(liveSession.playlistUrl, server.url);
         await expect
-          .poll(async () => (await fetch(liveLocation)).status, { timeout: 30_000, interval: 500 })
+          .poll(async () => (await fetchMedia(liveSession.playlistUrl, server.url)).status, {
+            timeout: 30_000,
+            interval: 500,
+          })
           .toBe(200);
-        const livePlaylist = await (await fetch(liveLocation)).text();
+        const livePlaylist = (await fetchMedia(liveSession.playlistUrl, server.url)).body;
         expect(livePlaylist).not.toContain("#EXT-X-ENDLIST");
-        expect(livePlaylist).toContain("../seg/");
+        expect(livePlaylist).toContain("../../seg/");
         const updated = await admin.request("PATCH", `/api/playback/sessions/${liveSession.id}`, {
           playbackRate: 1.5,
         });
         expect(updated.json).toMatchObject({ id: liveSession.id });
-        expect((updated.json as { plan?: { decision: string } }).plan?.decision ?? "direct").toBe(
-          "direct",
-        );
+        expect(
+          (updated.json as { rungs?: Array<{ plan: { decision: string } }> }).rungs?.[0]?.plan
+            .decision ?? "direct",
+        ).toBe("direct");
         expect(
           (await admin.request("DELETE", `/api/playback/sessions/${liveSession.id}`)).status,
         ).toBe(204);

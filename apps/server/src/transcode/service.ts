@@ -17,24 +17,30 @@
  *   name and renamed when complete. A sweep deletes converted segments older than
  *   {@link CACHE_TTL_MILLIS}, those whose source segment is gone (retention or the disk guard
  *   purged it), and the oldest beyond {@link CACHE_MAX_BYTES}; startup deletes all of it.
- * - **Ahead.** A picture segment is slow to convert, so serving one starts the next one. Live
- *   conversions in use at the live edge (someone fetched a segment there, {@link atLiveEdge},
- *   within {@link LIVE_AHEAD_IDLE_MILLIS}) are also converted as each new segment is indexed
- *   (`liveInUse`, driven by the segment routes), so the converted live edge keeps up with the
- *   original's. A viewer paused or behind does not keep the live edge converting. Converting
- *   ahead never queues for a job slot: it runs on a free one or not at all, so it never holds
- *   up a segment someone waits for.
+ * - **Ahead.** A picture segment is slow to convert, so serving one starts the next one of the
+ *   same rung. Live conversions in use at the live edge are also converted as each new segment
+ *   is indexed (`liveInUse`, driven by the segment routes), so the converted live edge keeps up
+ *   with the original's. Only the rung a session fetches now counts: a session at the live edge
+ *   (someone fetched a segment there, {@link atLiveEdge}, within
+ *   {@link LIVE_AHEAD_IDLE_MILLIS}) keeps its current rung converting ahead, and switching rungs
+ *   or falling behind the edge stops its old rung's at once (unless another session still
+ *   fetches it). Converting ahead never queues for a job slot: it runs on a free one or not at
+ *   all, so it never holds up a segment someone waits for.
  * - **Bounded.** Audio jobs (cheap) run up to one per core. How many distinct picture
  *   conversions may be in use at once is the server's "Simultaneous picture conversions"
- *   setting (`pictureConversionCount` in the domain, `videoBusy`): what converts the same
- *   segments counts once (everyone watching a channel live at its edge in the same variant,
- *   `liveStream`), any other session counts on its own (`sessionStream`: a recording, a range,
- *   live behind the edge). A new one over the limit whose device plays the original picture
- *   gets the original (`withOriginalVideo` in the domain); one that cannot waits for a picture
- *   job. Picture jobs run per encoder kind up to as many at a time as the setting allows
- *   conversions; with no limit up to {@link UNLIMITED_HARDWARE_JOBS} on a hardware encoder
- *   (beyond what any GPU encodes in real time) or one per core in software, so a busy server
- *   slows every conversion down a little instead of starting an unbounded number of ffmpegs.
+ *   setting (`pictureConversionCount` in the domain, `videoBusy`). Each playback session holds
+ *   at most one place: the conversion of the rung it fetched last (`hold`), so a player that
+ *   switches rungs moves its place instead of taking a second one. What converts the same
+ *   segments counts once (everyone watching a channel live at its edge on the same rung,
+ *   `liveStream`), any other session on its own (`sessionStream`: a recording, a range, live
+ *   behind the edge). A place counts for {@link VIDEO_IDLE_MILLIS} after the session last
+ *   fetched, or until it ends (`release`). Over the limit, a device that plays the original
+ *   picture gets it (the segment routes and `withOriginalVideo` in the domain); one that cannot
+ *   waits for a picture job. Picture jobs run per encoder kind up to as many at a time as the
+ *   setting allows conversions; with no limit up to {@link UNLIMITED_HARDWARE_JOBS} on a
+ *   hardware encoder (beyond what any GPU encodes in real time) or one per core in software, so
+ *   a busy server slows every conversion down a little instead of starting an unbounded number
+ *   of ffmpegs.
  */
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, rename, rm, rmdir, stat, unlink } from "node:fs/promises";
@@ -155,19 +161,26 @@ export const atLiveEdge = (
   segment.startMs + segment.durationMs >= now - Math.max(LIVE_EDGE_MILLIS, 6 * segment.durationMs);
 
 /**
- * Who asks for a converted segment: the picture conversion it counts for (`liveStream` or
- * `sessionStream`), and the channel whose live edge it plays at, if it does (its new segments
- * are then converted ahead).
+ * Who asks for a converted segment: the playback session (`holder`, which holds one picture
+ * place), the picture conversion it counts for (`liveStream` or `sessionStream`), and the
+ * channel whose live edge it plays at, if it does (its new segments are then converted ahead).
  */
 export interface Requester {
+  readonly holder: string;
   readonly stream: string;
   readonly liveEdgeOf: string | undefined;
 }
 
-/** A live conversion in use, for converting new segments ahead. */
+/** A live conversion in use, for converting new segments ahead: who fetches it, and when last. */
 interface LiveConversion {
   readonly name: string;
   readonly variant: Variant;
+  readonly fetchers: ReadonlyMap<string, number>;
+}
+
+/** The picture conversion a session holds a place for, and when it last fetched from it. */
+interface Place {
+  readonly key: string;
   readonly seen: number;
 }
 
@@ -201,10 +214,44 @@ const makeTranscoder = Effect.gen(function* () {
   const jobs = new Map<string, Job>();
   /** The source segment of each converted file, so the sweep sees when it was purged. */
   const sources = new Map<string, string>();
-  /** Picture conversions in use (`conversionKey`), by when a segment was last asked for. */
-  const inUse = yield* Ref.make(new Map<string, number>());
+  /** The picture place each playback session holds (`conversionKey`), by session. */
+  const places = yield* Ref.make(new Map<string, Place>());
   /** Live conversions in use per channel, by variant name. */
   const live = yield* Ref.make(new Map<string, ReadonlyMap<string, LiveConversion>>());
+
+  /**
+   * Records who fetches which live conversion: `holder` now fetches `name` at `channelId`'s live
+   * edge (or, with `undefined`, nothing at any live edge any more), so whatever it fetched before
+   * stops converting ahead unless someone else still fetches it.
+   */
+  const fetchLive = (
+    holder: string,
+    at: { channelId: string; name: string; variant: Variant } | undefined,
+    now: number,
+  ) =>
+    Ref.update(live, (map) => {
+      const next = new Map<string, ReadonlyMap<string, LiveConversion>>();
+      for (const [channelId, variants] of map) {
+        const kept = new Map<string, LiveConversion>();
+        for (const [name, conversion] of variants) {
+          const fetchers = new Map(conversion.fetchers);
+          fetchers.delete(holder);
+          for (const [other, seen] of fetchers) {
+            if (now - seen >= LIVE_AHEAD_IDLE_MILLIS) fetchers.delete(other);
+          }
+          if (fetchers.size > 0) kept.set(name, { ...conversion, fetchers });
+        }
+        if (kept.size > 0) next.set(channelId, kept);
+      }
+      if (at !== undefined) {
+        const variants = new Map(next.get(at.channelId));
+        const fetchers = new Map(variants.get(at.name)?.fetchers);
+        fetchers.set(holder, now);
+        variants.set(at.name, { name: at.name, variant: at.variant, fetchers });
+        next.set(at.channelId, variants);
+      }
+      return next;
+    });
 
   const permits = (variant: Variant) =>
     variant.video._tag !== "Encode"
@@ -414,50 +461,44 @@ const makeTranscoder = Effect.gen(function* () {
   });
   yield* sweep.pipe(Effect.repeat(Schedule.spaced(SWEEP_EVERY)), Effect.forkScoped);
 
-  /** Marks a picture conversion (`conversionKey`) as in use now. */
-  const touchVideo = (key: string) =>
+  /** `holder`'s place is the picture conversion `key` from now on (it moves, never doubles). */
+  const hold = (holder: string, key: string) =>
     Effect.flatMap(Clock.currentTimeMillis, (now) =>
-      Ref.update(inUse, (map) => new Map(map).set(key, now)),
+      Ref.update(places, (map) => new Map(map).set(holder, { key, seen: now })),
     );
 
   return {
     /**
      * The converted segment's file, converting it first unless it is cached or already
      * converting; `undefined` when conversion failed (the route answers 503 and the player
-     * retries). The `requester` keeps its picture conversion counted as in use, and at the live
-     * edge its channel's new segments converted ahead.
+     * retries). The `requester`'s place moves to this rung's picture conversion, and at the live
+     * edge this rung (and only this one) keeps converting ahead for it.
      */
     segment: (request: SegmentRequest, requester: Requester | undefined) =>
       Effect.gen(function* () {
         if (requester !== undefined) {
           if (convertsVideo(request.variant)) {
-            yield* touchVideo(conversionKey(requester.stream, request.name));
+            yield* hold(requester.holder, conversionKey(requester.stream, request.name));
           }
+          const now = yield* Clock.currentTimeMillis;
           const channelId = requester.liveEdgeOf;
-          if (channelId !== undefined) {
-            const now = yield* Clock.currentTimeMillis;
-            yield* Ref.update(live, (map) => {
-              const next = new Map(map);
-              const variants = new Map(map.get(channelId));
-              variants.set(request.name, {
-                name: request.name,
-                variant: request.variant,
-                seen: now,
-              });
-              next.set(channelId, variants);
-              return next;
-            });
-          }
+          yield* fetchLive(
+            requester.holder,
+            channelId === undefined
+              ? undefined
+              : { channelId, name: request.name, variant: request.variant },
+            now,
+          );
         }
         return yield* ensure(request);
       }),
-    /** The live conversions of a channel someone fetched from recently, to convert ahead. */
+    /** The live conversions of a channel someone at its edge fetched recently, to convert ahead. */
     liveInUse: (channelId: string) =>
       Effect.gen(function* () {
         const now = yield* Clock.currentTimeMillis;
         const variants = (yield* Ref.get(live)).get(channelId);
-        return [...(variants?.values() ?? [])].filter(
-          (conversion) => now - conversion.seen < LIVE_AHEAD_IDLE_MILLIS,
+        return [...(variants?.values() ?? [])].filter((conversion) =>
+          [...conversion.fetchers.values()].some((seen) => now - seen < LIVE_AHEAD_IDLE_MILLIS),
         );
       }),
     /**
@@ -467,27 +508,31 @@ const makeTranscoder = Effect.gen(function* () {
     warm: ahead,
     /** Sweeps the cache now (it also runs every minute). */
     sweep,
-    /** Counts a picture conversion as in use from now on. */
-    touchVideo,
+    /** Holds a place for `holder`'s picture conversion `key` (a session starting on it). */
+    hold,
     /**
-     * Frees a picture conversion's place at once (its last session ended), instead of after
-     * `VIDEO_IDLE_MILLIS` without requests: someone switching channels gets a slot straight away.
+     * Lets go of everything a session holds (it ended): its picture place at once, instead of
+     * after `VIDEO_IDLE_MILLIS` without requests, so someone switching channels gets a slot
+     * straight away; and its live rung's converting ahead.
      */
-    releaseVideo: (key: string) =>
-      Ref.update(inUse, (map) => {
-        if (!map.has(key)) return map;
-        const next = new Map(map);
-        next.delete(key);
-        return next;
+    release: (holder: string) =>
+      Effect.gen(function* () {
+        yield* Ref.update(places, (map) => {
+          if (!map.has(holder)) return map;
+          const next = new Map(map);
+          next.delete(holder);
+          return next;
+        });
+        yield* fetchLive(holder, undefined, yield* Clock.currentTimeMillis);
       }),
     /**
-     * Whether as many other picture conversions as the setting (`limit`, read live by the
-     * caller) allows are in use, so `key` should not start another on `encoder`; never with no
-     * limit. A conversion already in use is never busy: its viewers share it. It also sizes the
-     * encoder's picture job slots to the setting (`pictureJobSlots`), so a change applies to
-     * the next session without a restart.
+     * Whether `holder` may not start the picture conversion `key` on `encoder`: as many other
+     * conversions as the setting (`limit`, read live by the caller) allows are in use. Never with
+     * no limit; never for a session that already holds a place (it moves there), nor for a
+     * conversion already in use (its viewers share it). It also sizes the encoder's picture job
+     * slots to the setting (`pictureJobSlots`), so a change applies without a restart.
      */
-    videoBusy: (key: string, encoder: Encoder, limit: PictureConversionLimit) =>
+    videoBusy: (holder: string, key: string, encoder: Encoder, limit: PictureConversionLimit) =>
       Effect.gen(function* () {
         yield* (encoder === "software" ? softwareJobs : hardwareJobs).resize(
           pictureJobSlots(limit, encoder, cores),
@@ -495,13 +540,12 @@ const makeTranscoder = Effect.gen(function* () {
         const allowed = pictureConversionCount(limit, encoder, cores);
         if (allowed === undefined) return false;
         const now = yield* Clock.currentTimeMillis;
-        const conversions = yield* Ref.get(inUse);
-        const mine = conversions.get(key);
-        if (mine !== undefined && now - mine < VIDEO_IDLE_MILLIS) return false;
-        const active = [...conversions].filter(
-          ([other, seen]) => now - seen < VIDEO_IDLE_MILLIS && other !== key,
+        const active = [...(yield* Ref.get(places))].filter(
+          ([, place]) => now - place.seen < VIDEO_IDLE_MILLIS,
         );
-        return active.length >= allowed;
+        if (active.some(([other]) => other === holder)) return false;
+        const keys = new Set(active.map(([, place]) => place.key));
+        return !keys.has(key) && keys.size >= allowed;
       }),
   };
 });

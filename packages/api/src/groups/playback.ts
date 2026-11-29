@@ -6,11 +6,11 @@ import {
   NetworkKind,
   PlaybackSessionId,
   PlaybackSource,
+  PlaybackRung,
   PlaybackState,
   PlaybackTarget,
   QualityRequest,
   RecordingId,
-  TranscodePlan,
 } from "@slipstream/domain";
 import {
   Forbidden,
@@ -27,7 +27,6 @@ export { PlaybackSource } from "@slipstream/domain";
 const PlaybackRate = Schema.Finite.check(Schema.isBetween({ minimum: 0.25, maximum: 4 }));
 /** A language code (ISO 639-1 or 639-2, any case). */
 const AudioLanguage = Schema.String.check(Schema.isMinLength(1));
-const MeasuredKbps = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
 
 /** A client asks to play something and says what it can decode. */
 export const PlaybackSessionRequest = Schema.Struct({
@@ -39,8 +38,6 @@ export const PlaybackSessionRequest = Schema.Struct({
    */
   quality: QualityRequest,
   network: Schema.optionalKey(NetworkKind),
-  /** Throughput the client measured, in kbit/s; lets "Auto" step down. */
-  measuredKbps: Schema.optionalKey(MeasuredKbps),
   /** Playback speed; above 1 while catching up (surround passthrough then turns stereo). */
   playbackRate: Schema.optionalKey(PlaybackRate),
   /**
@@ -59,14 +56,14 @@ export const PlaybackSessionRequest = Schema.Struct({
 export type PlaybackSessionRequest = typeof PlaybackSessionRequest.Type;
 
 /**
- * Changes during a session: catch-up speed, a picked quality, a new throughput measurement.
- * The answer's playlist URL is the delivery decided for them; a player loads it only when it
- * differs from the one it plays.
+ * Changes during a session: catch-up speed, a picked quality, another audio language. The
+ * answer's playlist URL is the ladder decided for them; a player loads it only when it differs
+ * from the one it plays. Bandwidth is not reported: the player adapts between the ladder's
+ * rungs itself.
  */
 export const PlaybackSessionUpdate = Schema.Struct({
   quality: Schema.optionalKey(QualityRequest),
   network: Schema.optionalKey(NetworkKind),
-  measuredKbps: Schema.optionalKey(MeasuredKbps),
   playbackRate: Schema.optionalKey(PlaybackRate),
   /** Another preferred audio language; `null` for the stream's first track again. */
   audioLanguage: Schema.optionalKey(Schema.NullOr(AudioLanguage)),
@@ -77,17 +74,22 @@ export type PlaybackSessionUpdate = typeof PlaybackSessionUpdate.Type;
 export const PlaybackSession = Schema.Struct({
   id: PlaybackSessionId,
   /**
-   * HLS playlist URL carrying a signed token (players do not send auth headers). The token opens
-   * only what the session plays (a range exactly its range, a recording its retained range, live
-   * the DVR window) and ends with the sign-in that asked for it; it has no expiry of its own, so
-   * a player keeps it for as long as it plays.
+   * The multivariant HLS playlist (one `EXT-X-STREAM-INF` per rung of `rungs`), carrying a signed
+   * token (players do not send auth headers); each media playlist in it carries its own. The
+   * token opens only what the session plays (a range exactly its range, a recording its retained
+   * range, live the DVR window) and ends with the sign-in that asked for it; it has no expiry of
+   * its own, so a player keeps it for as long as it plays. Its path names the ladder, so another
+   * ladder (another quality, speed or audio language) is another URL.
    */
   playlistUrl: Schema.String,
   /**
-   * How the stream is converted on its way, for the player overlay ("720p · 4 Mbit/s · converted
-   * because: mobile data"); absent when it plays as it is. `deliveryOf` in the domain reads it.
+   * The session's adaptive ladder, best first, as the playlist lists it (`decideLadder` in the
+   * domain): each rung's delivery plan (for the player overlay, "720p · converted because:
+   * bandwidth"), bandwidth, picture and codecs. Players start on the first and adapt; a player
+   * finds the rung it plays by its variant's bandwidth (`rungPlaying`). Absent while nothing is
+   * known about the stream (it then plays as it is).
    */
-  plan: Schema.optionalKey(TranscodePlan),
+  rungs: Schema.optionalKey(Schema.Array(PlaybackRung)),
   /** Where playback should start: the resume position, or the programme start for start over. */
   startAt: Schema.optionalKey(Instant),
   /**
@@ -107,8 +109,8 @@ export const PlaybackProgress = Schema.Struct({
 export type PlaybackProgress = typeof PlaybackProgress.Type;
 
 /**
- * Playback: sessions with the transcoding decision (`decideTranscode` in the domain), updated
- * when the speed or quality changes, plus resume positions and continue watching. A live or
+ * Playback: sessions with their adaptive ladder (`decideLadder` in the domain), decided again
+ * when the speed, quality or audio language changes, plus resume positions and continue watching. A live or
  * range session that needs a stream no source can give answers `StreamLimitReached`; a range the
  * timeshift buffer no longer holds answers `RangeNotCaptured`. A collection-limited profile may
  * start a range only within the live DVR window (`Forbidden`).

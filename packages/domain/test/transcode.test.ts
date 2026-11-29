@@ -340,12 +340,6 @@ describe("decideTranscode: other paths", () => {
     expect(plan.decision).toBe("direct");
   });
 
-  it("steps down when the measured throughput is low, even at home", () => {
-    const plan = decide({ stream: interlacedHd, capabilities: shield, measuredKbps: 6000 });
-    expect(plan.reasons).toEqual(["bandwidth"]);
-    expect(plan.quality).toBe("medium");
-  });
-
   it("falls back to software with a bitrate target when there is no hardware encoder", () => {
     const plan = decide({ stream: hevcUhd, capabilities: firefox, hardware: softwareOnly });
     expect(plan.video).toMatchObject({ encoder: "software", rateControl: "vbr" });
@@ -376,16 +370,6 @@ describe("resolveQuality", () => {
     });
     expect(resolveQuality({ _tag: "Auto" }, { network: "mobile" }).bitrateKbps).toBe(4000);
   });
-
-  it("keeps the original at home when the throughput carries it", () => {
-    expect(
-      resolveQuality({ _tag: "Auto" }, { network: "lan", measuredKbps: 20_000, sourceKbps: 8000 }),
-    ).toEqual({ level: "original" });
-    expect(
-      resolveQuality({ _tag: "Auto" }, { network: "lan", measuredKbps: 3000, sourceKbps: 8000 })
-        .level,
-    ).toBe("dataSaver");
-  });
 });
 
 describe("device quality and the household default", () => {
@@ -404,7 +388,7 @@ describe("device quality and the household default", () => {
     expect(sessionQuality("original", defaults, "mobile")).toBe("original");
     expect(sessionQuality("auto", defaults, "home")).toBe("original");
     expect(sessionQuality("auto", defaults, "mobile")).toBe("2000");
-    // The household's own "auto" stays automatic: resolveQuality picks by network and throughput.
+    // The household's own "auto" stays automatic: resolveQuality picks by network.
     expect(sessionQuality("auto", defaults, "away")).toBe("auto");
   });
 
