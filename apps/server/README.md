@@ -65,8 +65,9 @@ Do not put the database on a FUSE or network share (on Unraid: `/mnt/cache/...`,
 | `src/artwork/`     | The artwork resolver over guide images and frames, and the frame grabber    |
 | `src/streams/`     | Each source's stream budget and who uses it                                 |
 | `src/system/`      | System info, hardware encoder detection, mDNS announcement                  |
-| `src/hls/`         | Playlists from the segment index, byte ranges                               |
-| `src/playback/`    | Playback sessions (signed playlist URLs) and resume positions               |
+| `src/hls/`         | Media playlists from the segment index, multivariant playlists, byte ranges |
+| `src/transcode/`   | Conversion per segment and rung: ffmpeg arguments, variants, the converter  |
+| `src/playback/`    | Playback sessions (their ladder, signed playlist URLs) and resume positions |
 
 ## Database
 
@@ -90,7 +91,10 @@ through `channels.guide_channel_id`, so remapping a channel needs no re-import.
 - Only SHA-256 hashes of session and device secrets are stored.
 - HLS URLs carry a signed `token` for one playlist or capture. It has no expiry of its own and dies
   with the sign-in it was issued under; every playlist request checks the sign-in and what its
-  user may see, every segment request the sign-in.
+  user may see, every segment request the sign-in. A session hands out its multivariant playlist
+  (`/hls/<kind>/<id>/ladder-<id>.m3u8`); each rung's media playlist in it
+  (`/hls/<kind>/<id>/<rung>.m3u8`, `original` or a conversion variant) carries its own token, and
+  so does every segment link, with the rung in it.
 - Household profiles added in the app have no password; people switch to them
   (`POST /api/profiles/{id}/switch`) with their four-digit PIN when one is set, or for an admin
   profile without a PIN with its password. Wrong PINs count against the sign-in rate limit. A

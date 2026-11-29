@@ -95,12 +95,15 @@ This is the core idea; most features fall out of it.
 
 HLS routes live outside the JSON API because players cannot send auth headers reliably:
 
-| Route                                   | What                                             |
-| --------------------------------------- | ------------------------------------------------ |
-| `GET /hls/live/:channelId.m3u8`         | Live with DVR window (starts or joins a capture) |
-| `GET /hls/recordings/:recordingId.m3u8` | `EVENT` while recording, `VOD` when done         |
-| `GET /hls/range/:channelId.m3u8`        | Any captured range (watching from the start)     |
-| `GET /hls/seg/:captureId/:sequence.ts`  | Segment files, with Range support                |
+| Route                                             | What                                             |
+| ------------------------------------------------- | ------------------------------------------------ |
+| `GET /hls/live/:channelId/:playlist.m3u8`         | Live with DVR window (starts or joins a capture) |
+| `GET /hls/recordings/:recordingId/:playlist.m3u8` | `EVENT` while recording, `VOD` when done         |
+| `GET /hls/range/:channelId/:playlist.m3u8`        | Any captured range (watching from the start)     |
+| `GET /hls/seg/:captureId/:sequence.ts`            | Segment files, with Range support                |
+
+`:playlist` is a session's multivariant playlist (`ladder-<id>`, what the session hands out) or
+one rung's media playlist in it (`original`, or a conversion variant such as `copy_aac-0-2-192`).
 
 ## Capture engine
 
@@ -153,23 +156,50 @@ Principle: store the original, adapt on playback, decide automatically.
 
 Clients report what they can decode when they start a playback session (web through
 `MediaSource.isTypeSupported` / `MediaCapabilities`, Android through `MediaCodecList`). The server
-combines that with what ffprobe saw and the requested quality, and picks the cheapest delivery
-that works:
+combines that with what ffprobe saw and the requested quality, and decides the session's
+adaptive ladder: the deliveries one multivariant HLS playlist offers, between which the player
+switches by itself as its bandwidth allows (standard HLS adaptive bitrate). Each rung is the
+cheapest delivery that works at its quality:
 
-| Level      | When                                                                                       | Cost                       |
-| ---------- | ------------------------------------------------------------------------------------------ | -------------------------- |
-| Direct     | The device decodes everything and bandwidth is enough                                      | none                       |
-| Remux      | Only the container or packaging does not fit                                               | negligible                 |
-| Audio only | Video is fine, audio is not (e.g. MP2 or AC3 in a browser)                                 | low, CPU only              |
-| Video      | Unsupported codec, interlaced on a device that cannot deinterlace, or not enough bandwidth | hardware encoder, else CPU |
+| Level      | When                                                                                      | Cost                       |
+| ---------- | ----------------------------------------------------------------------------------------- | -------------------------- |
+| Direct     | The device decodes everything and the rung's cap allows the original                      | none                       |
+| Remux      | Only the container or packaging does not fit                                              | negligible                 |
+| Audio only | Video is fine, audio is not (e.g. MP2 or AC3 in a browser)                                | low, CPU only              |
+| Video      | Unsupported codec, interlaced on a device that cannot deinterlace, or over the rung's cap | hardware encoder, else CPU |
 
-The decision is pure logic in `packages/domain` (`decideTranscode`), shared by server and
-clients. Hardware encoders (NVENC, Quick Sync, VAAPI) are detected at startup with a short test
+The decision is pure logic in `packages/domain` (`decideLadder` over `decideTranscode`), shared
+by server and clients. Hardware encoders (NVENC, Quick Sync, VAAPI) are detected at startup with a short test
 encode per codec and rate-control mode, because `ffmpeg -encoders` only says what was compiled
 in.
 
-What each track gets, per session (the quality cap is the device's choice or the household's
-default for home, away or mobile data):
+**The ladder** (`decideLadder`). The quality is the device's choice or the household's default
+for home, away or mobile data:
+
+| Quality           | Rungs, best first (players start on the first)                                                            |
+| ----------------- | --------------------------------------------------------------------------------------------------------- |
+| Automatic         | The network default (home: the original; away: High 8 Mbit/s; mobile data: Medium 4) and every rung below |
+| A cap (4 Mbit/s…) | That one delivery: pinning a quality is a server-side cap, sent as a session update                       |
+| Original          | The original alone                                                                                        |
+
+Every rung has the same audio (the audio decision does not depend on the quality) and lists the
+same segments, so segment boundaries, media sequence numbers, discontinuities, program date
+times and windows match across rungs and a player can switch at any segment. A rung must need
+less bandwidth than the one above it, peak and average, or it is left out (a 3 Mbit/s original
+stands for High and Medium). A copied original that is not H.264 (HEVC, MPEG-2) is offered alone,
+because ExoPlayer adapts only between tracks of one codec; an H.264 original heads the converted
+H.264 rungs. Each `EXT-X-STREAM-INF` says BANDWIDTH (peak) and AVERAGE-BANDWIDTH honestly: a
+copied original's from its segments as the index measured them (bytes over duration, the newest
+hundred for live), else the probe; a converted rung's from its encoder's caps (VBR peaks at 1.5
+times its target over a two-second buffer) plus MPEG-TS packaging. CODECS (RFC 6381) is written
+when every codec is known; converted pictures are High profile at the lowest level they fit,
+which the encoders are told to write. RESOLUTION and FRAME-RATE follow. hls.js starts on the
+first rung (`startLevel`; its own default estimate of 500 kbit/s would start low), Media3 with a
+bandwidth estimate that lets the first rung through (`bufferConfig.initialBitrate`); both adapt
+from there. Players show the rung they play ("Default · 720p" on the web), found by its declared
+bandwidth (hls.js) or its place in the playlist (Media3).
+
+What each track gets, per rung:
 
 | Video                                                                                                 | Audio                                                      | Delivery                                                                                                                                                                                              |
 | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -179,21 +209,29 @@ default for home, away or mobile data):
 | as above                                                                                              | Not playable                                               | Video and audio                                                                                                                                                                                       |
 
 **The conversion pipeline** (`apps/server/src/transcode/`) works on the segment store like
-everything else: a converting session gets a playlist named by its variant
+everything else: a converting rung has a media playlist named by its variant
 (`/hls/live/<channel>/<variant>.m3u8`, e.g. `copy_aac-0-2-192`), with the variant in its signed
-segment tokens, and each segment is converted on request with `-copyts`, so it lines up with the
-original's times. Live, timeshift, ranges and recordings, seeking and many viewers all work as
+segment tokens, and each segment is converted on request with `-copyts` and the 90 kHz clock as
+the encoder's time base, so it lines up with the original's times and every other rung's. Only
+the rung a player fetches is converted. Live, timeshift, ranges and recordings, seeking and many viewers all work as
 for the original. Converted segments are keyed by source segment and variant, cached for ten
 minutes (bounded in size, gone when their source is purged), and converted once however many
 viewers ask (single flight); a job nobody waits for any more is stopped. Live conversions in use
 convert each new segment as it is indexed, and a picture conversion converts the next segment
-ahead. Audio is encoded on one 1024-sample frame grid across segments, warmed up by the previous
-segment, so the AAC frames of neighbouring segments hand over without a gap, an overlap or a
-click. At most four picture conversions (one per four cores in software) are in use at once;
-over that, a session whose device plays the original picture gets it (logged), one that cannot
-waits for the converter. A converted audio track is the only audio track of its stream (hls.js
-plays only the first track of a muxed stream anyway); picking another language is a session
-update, and another variant.
+ahead; both follow the rung a session fetches now, so a switch stops the old rung's converting
+ahead at once. Audio is encoded on one 1024-sample frame grid across segments, warmed up by the
+previous segment, so the AAC frames of neighbouring segments hand over without a gap, an overlap
+or a click. "Simultaneous picture conversions" limits how many are in use at once (no limit by
+default; "Automatic" is about four, one per four cores in software). Each session holds at most
+one place: the conversion of the rung it fetched last, so switching rungs moves its place
+rather than taking a second; it counts for 45 seconds after the last fetch, or until the session
+ends. A session whose every rung converts the picture holds its place from the start; when none
+is free, a device that plays the original picture gets the original alone (logged), one that
+cannot waits for the converter. A session whose ladder starts with the original takes a place
+only when its player steps down to a converted rung; when none is free, that rung's segments
+come with the original picture and the rung's sound. A converted audio track is the only audio
+track of its stream (hls.js plays only the first track of a muxed stream anyway); picking another
+language is a session update, and another ladder.
 
 **Audio language.** Each device keeps an audio language preference (App language, the default;
 Original, the first track; or a language), and sessions ask for it as `audioLanguage`. Codes
@@ -206,10 +244,13 @@ copies that one track (no encoding, `remux` with the reason `audioLanguage`), an
 sound or picture keeps only the chosen track too. A session answer lists the stream's languages
 when there are several (`audioLanguages`); the players offer the choice only then.
 
-Playback sessions hand out signed playlist URLs bound to the sign-in and to a time window. Like
+Playback sessions hand out signed playlist URLs bound to the sign-in and to a time window: the
+multivariant playlist, whose media playlists and segment links carry tokens of their own. Like
 Plex's and Jellyfin's stream URLs they have no expiry of their own: every playlist request checks
 the sign-in and what its user may see, every segment request the sign-in, so a player keeps one
-URL for as long as it plays and only loads another when the delivery changes.
+URL for as long as it plays and only loads another when the ladder changes (a pinned quality,
+stereo while catching up, another audio language for a player that plays only the first track).
+Clients never report their bandwidth: the player adapts within the ladder.
 
 ## Domain model
 
