@@ -1,4 +1,4 @@
-export { bigGroups, bigGuideChannels, bigLineup, renderBigPlaylist } from "./big-lineup.ts";
+export { bigGuideChannels, bigLineup, renderBigPlaylist } from "./big-lineup.ts";
 export type { BigEntry } from "./big-lineup.ts";
 export { channels, findChannel } from "./channels.ts";
 export type { AudioProfile, FakeChannel, ScheduleKind, VideoProfile } from "./channels.ts";

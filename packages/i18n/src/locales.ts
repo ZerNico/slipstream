@@ -25,10 +25,6 @@ const parse = (tag: string): Intl.Locale | undefined => {
   }
 };
 
-/** The region of a tag like "en-DE" or "de_AT", or undefined when it names none. */
-export const regionOf = (tag: string | undefined): string | undefined =>
-  tag ? parse(tag)?.region : undefined;
-
 /**
  * One preferred locale already split into language and region: what the app's
  * `expo-localization` hands over (`languageCode`, `regionCode`), since Hermes has no

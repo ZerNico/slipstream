@@ -16,14 +16,6 @@ export type Catalogue = {
 /** A message key. */
 export type MessageKey = keyof Catalogue;
 
-/** The parameters a message takes, or `undefined` for plain text. */
-export type MessageParams<K extends MessageKey> = Catalogue[K] extends (
-  params: infer P,
-  f: Formatters,
-) => string
-  ? P
-  : undefined;
-
 type Bound<M> = M extends (params: infer P, f: Formatters) => string
   ? (params: P) => string
   : () => string;

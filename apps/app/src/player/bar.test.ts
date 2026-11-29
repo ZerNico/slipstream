@@ -1,5 +1,5 @@
 import type { ChannelId, RecordingId } from "@slipstream/domain";
-import { readoutLine, setRegion, setTimeZone } from "@slipstream/i18n";
+import { setRegion, setTimeZone } from "@slipstream/i18n";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { programme, recording } from "../../tests/fixtures.ts";
 import { barLabels, playerBar, readoutOf } from "./bar.ts";
@@ -225,9 +225,9 @@ describe("readoutOf", () => {
       recording: incomplete,
     });
     expect(readout?.delta).toBe("58:05");
-    expect(readout === undefined ? "" : readoutLine(readout)).toBe(
-      "ends 17:26 · contains a 15 min gap",
-    );
+    // The quiet line as a screen reader hears it.
+    const line = readout?.sub.map((part) => part.map((piece) => piece.text).join(" ")).join(" · ");
+    expect(line).toBe("ends 17:26 · contains a 15 min gap");
   });
 
   it("says how far behind live, and nothing before playback reports", () => {

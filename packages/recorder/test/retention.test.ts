@@ -8,7 +8,6 @@ import {
   expiredRecordings,
   RetentionSweeper,
   segmentFates,
-  unretainedSegments,
   type RetentionGroup,
 } from "../src/retention.ts";
 import {
@@ -147,7 +146,7 @@ const segment = (
   directory: `/store/${channelId}`,
 });
 
-describe("unretainedSegments", () => {
+describe("segmentFates of cached segments", () => {
   it("keeps segments a recording range or a live window covers", () => {
     const segments = [0, 1, 2, 3, 4, 5].map((minute) => segment(skyF1, minute, minute));
     const kept = recording({ state: "completed", start: at(1), end: at(2) });
@@ -157,7 +156,7 @@ describe("unretainedSegments", () => {
       start: at(3),
       end: at(4),
     });
-    const doomed = unretainedSegments(
+    const { doomed } = segmentFates(
       [...segments, segment(daserste, 0, 100)],
       [kept, cancelled],
       [{ channelId: skyF1, fromMs: T0 + 4.5 * MINUTE }],

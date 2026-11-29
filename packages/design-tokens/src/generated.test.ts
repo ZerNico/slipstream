@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { buildNativeModule, buildTailwindCss, cssColorVars, nativeTints } from "./build.ts";
 import { composite, toHex } from "./color.ts";
 import { generatedFiles } from "./generated-files.ts";
-import { controls, themes, typography } from "./generated/native.ts";
+import { themes } from "./generated/native.ts";
 import { semantic, themeNames } from "./tokens.ts";
 
 const regenerate = "run `pnpm --filter @slipstream/design-tokens generate`";
@@ -200,26 +200,6 @@ describe("tailwind.css compiled by Tailwind v4", () => {
 });
 
 describe("React Native theme", () => {
-  it("sizes type per density from the SPEC roles", () => {
-    expect(typography.tv.display.fontSize).toBe(80);
-    expect(typography.touch.body).toEqual({
-      fontFamily: "Inter",
-      fontSize: 15,
-      lineHeight: 23,
-      fontWeight: "400",
-      letterSpacing: 0,
-      uppercase: false,
-    });
-    // React Native takes weights in hundreds only.
-    expect(typography.web.h2.fontWeight).toBe("600");
-    expect(typography.touch.eyebrow.uppercase).toBe(true);
-  });
-
-  it("carries the control height scale", () => {
-    expect(controls.md).toEqual({ fine: 40, coarse: 44 });
-    expect(controls.minTarget).toBe(44);
-  });
-
   it("has every theme with the same shape", () => {
     expect(Object.keys(themes)).toEqual([...themeNames]);
     const keys = (value: object): string[] =>

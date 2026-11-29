@@ -186,9 +186,6 @@ const build = (): ReadonlyArray<BigEntry> => {
 /** The big playlist's streams, the same on every call. */
 export const bigLineup: ReadonlyArray<BigEntry> = build();
 
-/** The group titles of the big playlist, in playlist order. */
-export const bigGroups: ReadonlyArray<string> = plans.map((plan) => plan.name);
-
 const attribute = (text: string) => text.replaceAll('"', "");
 
 /** The big playlist as M3U; `streamQuery` reaches every stream URL, as on the normal one. */

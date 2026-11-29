@@ -6,7 +6,6 @@ import {
   isLocale,
   matchLocale,
   matchLocaleParts,
-  regionOf,
 } from "./locales.ts";
 
 describe("locales", () => {
@@ -33,14 +32,6 @@ describe("locales", () => {
     expect(isLocale("de")).toBe(true);
     expect(isLocale("de-DE")).toBe(false);
     expect(isLocale(undefined)).toBe(false);
-  });
-
-  it("reads regions from tags", () => {
-    expect(regionOf("de-AT")).toBe("AT");
-    expect(regionOf("en_GB")).toBe("GB");
-    expect(regionOf("de")).toBeUndefined();
-    expect(regionOf("???")).toBeUndefined();
-    expect(regionOf(undefined)).toBeUndefined();
   });
 
   it("detects the region for the language first, then any region", () => {

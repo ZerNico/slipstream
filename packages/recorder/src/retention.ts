@@ -227,13 +227,6 @@ export const segmentFates = (
   return { doomed, evictable };
 };
 
-/** Segments nothing needs any more (see {@link segmentFates}). */
-export const unretainedSegments = (
-  segments: ReadonlyArray<StoredSegment>,
-  recordings: ReadonlyArray<RetainingRecording>,
-  windows: ReadonlyArray<LiveWindow>,
-): Array<StoredSegment> => segmentFates(segments, recordings, windows).doomed;
-
 /** Which retention policies apply to which recordings. */
 export class RetentionPolicies extends Context.Service<
   RetentionPolicies,

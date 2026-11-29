@@ -9,25 +9,20 @@
  * ```
  */
 export { messageKeys } from "./catalogue.ts";
-export type { Catalogue, Message, MessageKey, MessageParams, Messages } from "./catalogue.ts";
-export { createFormatters } from "./format.ts";
-export type { FormatOptions, Formatters, PluralForms } from "./format.ts";
+export type { Messages } from "./catalogue.ts";
 export {
-  baseLocale,
   detectRegion,
   detectRegionParts,
-  formatTag,
   isLocale,
   locales,
   matchLocale,
   matchLocaleParts,
-  regionOf,
 } from "./locales.ts";
 export type { Locale } from "./locales.ts";
 export { languageName } from "./language-text.ts";
 export { pathLabels } from "./path-labels.ts";
 export { conflictText, resolveIntro } from "./conflict-text.ts";
-export type { ConflictRoomWords, ConflictWords, ResolveIntroWords } from "./conflict-text.ts";
+export type { ConflictWords } from "./conflict-text.ts";
 export {
   conflictTitle,
   dayPill,
@@ -36,7 +31,6 @@ export {
   sentenceDay,
   whenLabel,
 } from "./recording-text.ts";
-export type { RecordingFactsSubject, RerunSubject } from "./recording-text.ts";
 export {
   guestAccessLine,
   inviteExpiryLabel,
@@ -44,13 +38,11 @@ export {
   profileLine,
   toneLabel,
 } from "./household-text.ts";
-export type { AccessWords, AvatarToneWord, InviteExpiryWord } from "./household-text.ts";
 export { keepBufferLabel, keepRunningLabel } from "./live-keep-text.ts";
 export { pictureConversionsLabel } from "./picture-conversions-text.ts";
 export { decisionText, deliveryText } from "./delivery-text.ts";
 export { deviceQualityLabel, householdDefaultHintText, qualityLabel } from "./quality-text.ts";
 export { sourceFailureReasonText, sourceKindText, sourceProblemTexts } from "./source-text.ts";
-export type { SourceFailure, SourceKind } from "./source-text.ts";
 export {
   seriesCardLine,
   seriesConditionKindLabel,
@@ -59,13 +51,11 @@ export {
   seriesTemplateText,
 } from "./series-text.ts";
 export type { SeriesSkipMark } from "./series-text.ts";
-export { playerReadout, readoutLine } from "./player-readout-text.ts";
-export type { PlayerReadout, ReadoutInput, ReadoutPiece } from "./player-readout-text.ts";
+export { playerReadout } from "./player-readout-text.ts";
+export type { PlayerReadout } from "./player-readout-text.ts";
 export { streamLimitText, transcodeReasonText } from "./status-text.ts";
 export { watchOptionText } from "./watch-choice-text.ts";
-export type { WatchOptionText } from "./watch-choice-text.ts";
 export type { StreamLimitReason, TranscodeReasonCode } from "./status-text.ts";
-export type { PathWords } from "./path-labels.ts";
 export {
   catalogues,
   formatLocale,
@@ -74,7 +64,6 @@ export {
   getRegion,
   getTimeZone,
   m,
-  messagesFor,
   setLocale,
   setRegion,
   setTimeZone,

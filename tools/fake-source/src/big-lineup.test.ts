@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bigGroups, bigGuideChannels, bigLineup, renderBigPlaylist } from "./big-lineup.ts";
+import { bigGuideChannels, bigLineup, renderBigPlaylist } from "./big-lineup.ts";
 import { channels } from "./channels.ts";
 import { renderXmltv } from "./render.ts";
 
@@ -9,8 +9,7 @@ describe("big line-up", () => {
   it("has about 4,800 streams in 28 groups, the same every time", () => {
     expect(bigLineup.length).toBeGreaterThan(4500);
     expect(bigLineup.length).toBeLessThanOrEqual(5000);
-    expect(bigGroups).toHaveLength(28);
-    expect(new Set(bigLineup.map((entry) => entry.group))).toEqual(new Set(bigGroups));
+    expect(new Set(bigLineup.map((entry) => entry.group)).size).toBe(28);
     expect(bigLineup.slice(0, 2).map((entry) => entry.name)).toEqual(["Das Erste HD", "Das Erste"]);
   });
 
