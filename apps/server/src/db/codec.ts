@@ -12,7 +12,11 @@ export type StoredStreamInfo = typeof StreamInfoJson.Encoded;
 /** A `StreamInfo` for its JSON column. */
 export const storeStreamInfo = Schema.encodeSync(StreamInfoJson);
 
-/** A `StreamInfo` from its JSON column; `undefined` for a value that no longer decodes. */
+/**
+ * A `StreamInfo` from its JSON column; `undefined` for a value that no longer decodes. The column
+ * caches a probe: an old shape reads as "not probed", and playback probes a segment again and
+ * stores the result over it.
+ */
 export const readStreamInfo = (stored: unknown): StreamInfo | undefined =>
   Option.getOrUndefined(Schema.decodeUnknownOption(StreamInfoJson)(stored));
 

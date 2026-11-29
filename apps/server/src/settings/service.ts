@@ -1,14 +1,15 @@
 /**
  * Household settings (SPEC 7.7, 7.4): the default extra time with its channel and
  * category overrides, the artwork order, and the server's playback settings. Everyone reads
- * them; admins save. Values live as JSON in the `settings` table and fall back to the shipped
- * defaults until someone saves.
+ * them; admins save. Values live as JSON in the `settings` table and are the shipped defaults
+ * until someone saves. A stored value that does not decode is an error, never quietly the
+ * defaults: the server refuses to start with it (`checkStoredSettings`), and a read dies.
  *
  * Changing a default never rewrites existing rules or scheduled recordings: the default is read
  * when a one-off recording is created without its own padding.
  */
 import { and, eq, inArray } from "drizzle-orm";
-import { Context, Effect, Layer, Option, Schema } from "effect";
+import { Context, Data, Effect, Layer, Schema } from "effect";
 import {
   InvalidInput,
   NotFound,
@@ -58,36 +59,84 @@ export const initialPlaybackSettings: StoredPlayback = {
 };
 
 const LiveJson = Schema.fromJsonString(Schema.toCodecJson(LiveKeep));
-
-/**
- * The saved Live TV settings, or the defaults (also for a value that no longer decodes). The
- * recorder reads them each time a viewer leaves (`LiveKeepPolicyLive`).
- */
-export const loadLiveKeep = (db: Database): Effect.Effect<LiveKeep> =>
-  db
-    .select({ value: settings.value })
-    .from(settings)
-    .where(eq(settings.key, LIVE_KEY))
-    .pipe(
-      Effect.map((rows) => {
-        const value = rows[0]?.value;
-        return (
-          Option.getOrUndefined(
-            value === undefined ? Option.none() : Schema.decodeUnknownOption(LiveJson)(value),
-          ) ?? initialLiveKeep
-        );
-      }),
-      Effect.orDie,
-    );
-
 const RecordingJson = Schema.fromJsonString(Schema.toCodecJson(RecordingSettings));
 const StoredPlaybackJson = Schema.fromJsonString(Schema.toCodecJson(StoredPlayback));
 
-/** The saved playback settings, or the defaults (also for a value that no longer decodes). */
-export const readStoredPlayback = (value: string | undefined): StoredPlayback =>
-  Option.getOrUndefined(
-    value === undefined ? Option.none() : Schema.decodeUnknownOption(StoredPlaybackJson)(value),
-  ) ?? initialPlaybackSettings;
+/** A value in the `settings` table that does not decode as the setting it is stored under. */
+export class StoredSettingInvalid extends Data.TaggedError("StoredSettingInvalid")<{
+  readonly key: string;
+  readonly message: string;
+}> {}
+
+/**
+ * The settings with a fixed shape, by key: how each decodes and what it is while nothing is
+ * stored. (Online artwork keeps its own key, `tmdb`.)
+ */
+const shaped = {
+  [RECORDING_KEY]: { codec: RecordingJson, initial: initialRecordingSettings },
+  [PLAYBACK_KEY]: { codec: StoredPlaybackJson, initial: initialPlaybackSettings },
+  [LIVE_KEY]: { codec: LiveJson, initial: initialLiveKeep },
+} as const;
+
+/**
+ * The setting stored under `key` as `value`: the shipped default when nothing is stored, and a
+ * {@link StoredSettingInvalid} naming the key when what is stored does not decode.
+ */
+export const decodeStoredSetting = <A>(
+  key: string,
+  setting: { readonly codec: Schema.Codec<A, string>; readonly initial: A },
+  value: string | undefined,
+): Effect.Effect<A, StoredSettingInvalid> =>
+  value === undefined
+    ? Effect.succeed(setting.initial)
+    : Schema.decodeUnknownEffect(setting.codec)(value).pipe(
+        Effect.mapError(
+          (error) =>
+            new StoredSettingInvalid({
+              key,
+              message: `The stored setting "${key}" does not decode: ${error.message}. Save it again in Settings, or delete its row from the settings table to use the defaults.`,
+            }),
+        ),
+      );
+
+const storedValue = (db: Database, key: string) =>
+  db
+    .select({ value: settings.value })
+    .from(settings)
+    .where(eq(settings.key, key))
+    .pipe(
+      Effect.map((rows) => rows[0]?.value),
+      Effect.orDie,
+    );
+
+/** Reads and decodes one shaped setting; one that does not decode dies, naming its key. */
+const readShaped = <K extends keyof typeof shaped>(db: Database, key: K) =>
+  Effect.flatMap(storedValue(db, key), (value) =>
+    decodeStoredSetting<(typeof shaped)[K]["initial"]>(key, shaped[key], value).pipe(Effect.orDie),
+  );
+
+/**
+ * Checks every shaped setting at startup, so a value that does not decode stops the server
+ * with a line naming it instead of turning up later as a failed request.
+ */
+export const checkStoredSettings = (db: Database) =>
+  Effect.forEach(
+    Object.entries(shaped),
+    ([key, setting]) =>
+      Effect.flatMap(storedValue(db, key), (value) =>
+        decodeStoredSetting<unknown>(key, setting, value),
+      ),
+    { discard: true },
+  ).pipe(
+    Effect.tapError((error) => Effect.logError(error.message)),
+    Effect.orDie,
+  );
+
+/**
+ * The saved Live TV settings, or the defaults while nothing is saved. The recorder reads them
+ * each time a viewer leaves (`LiveKeepPolicyLive`).
+ */
+export const loadLiveKeep = (db: Database): Effect.Effect<LiveKeep> => readShaped(db, LIVE_KEY);
 
 /** The problems of a recording settings payload, paths as the form shows them. */
 export const recordingSettingsProblems = (input: RecordingSettings): Array<InputProblem> => [
@@ -103,16 +152,9 @@ export const recordingSettingsProblems = (input: RecordingSettings): Array<Input
 const makeSettings = Effect.gen(function* () {
   const { write, read } = yield* Db;
   const hardware = yield* Hardware;
+  yield* checkStoredSettings(read);
 
-  const stored = (key: string) =>
-    read
-      .select({ value: settings.value })
-      .from(settings)
-      .where(eq(settings.key, key))
-      .pipe(
-        Effect.map((rows) => rows[0]?.value),
-        Effect.orDie,
-      );
+  const stored = (key: string) => storedValue(read, key);
 
   const store = (key: string, value: string) =>
     write
@@ -121,14 +163,8 @@ const makeSettings = Effect.gen(function* () {
       .onConflictDoUpdate({ target: settings.key, set: { value } })
       .pipe(Effect.asVoid, Effect.orDie);
 
-  /** The saved recording settings, or the defaults (also for a value that no longer decodes). */
-  const recording: Effect.Effect<RecordingSettings> = Effect.map(
-    stored(RECORDING_KEY),
-    (value) =>
-      Option.getOrUndefined(
-        value === undefined ? Option.none() : Schema.decodeUnknownOption(RecordingJson)(value),
-      ) ?? initialRecordingSettings,
-  );
+  /** The saved recording settings, or the defaults while nothing is saved. */
+  const recording: Effect.Effect<RecordingSettings> = readShaped(read, RECORDING_KEY);
 
   const saveRecording = Effect.fn("Settings.saveRecording")(function* (
     actor: User,
@@ -175,7 +211,7 @@ const makeSettings = Effect.gen(function* () {
   });
 
   const playback = Effect.gen(function* () {
-    const saved = readStoredPlayback(yield* stored(PLAYBACK_KEY));
+    const saved = yield* readShaped(read, PLAYBACK_KEY);
     const probe = yield* detected;
     return {
       ...saved,

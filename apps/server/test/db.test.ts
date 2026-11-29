@@ -5,7 +5,7 @@ import { SqliteClient } from "@effect/sql-sqlite-node";
 import { assert, describe, it } from "@effect/vitest";
 import { eq, sql } from "drizzle-orm";
 import { makeWithDefaults } from "drizzle-orm/effect-sqlite-node";
-import { Context, Effect, Layer } from "effect";
+import { Cause, Context, Effect, Exit, Layer } from "effect";
 import * as Reactivity from "effect/reactivity/Reactivity";
 import { ServerConfig } from "../src/config.ts";
 import { Db } from "../src/db/client.ts";
@@ -18,10 +18,12 @@ import {
   recordingOwners,
   recordings,
   rules,
+  settings,
   sources,
   users,
 } from "../src/db/schema.ts";
 import { ftsQuery } from "../src/guide/service.ts";
+import { checkStoredSettings } from "../src/settings/service.ts";
 import { loadRecording, retainedEndSql, retainedStartSql } from "../src/recordings/store.ts";
 import { tempDir, testSettings } from "./support.ts";
 
@@ -274,6 +276,22 @@ describe("migrateWithBackup", () => {
 
       const again = yield* migrateWithBackup(db, client, { backupDir });
       assert.deepStrictEqual(again, { applied: [], backup: undefined });
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("stored settings at startup", () => {
+  it.effect("refuses a stored setting that does not decode, naming its key", () =>
+    Effect.gen(function* () {
+      const db = yield* openDb(yield* tempDir);
+      yield* checkStoredSettings(db.read);
+      yield* db.write.insert(settings).values({ key: "live", value: '{"keepRunning":"soon"}' });
+      const exit = yield* Effect.exit(checkStoredSettings(db.read));
+      assert.isTrue(Exit.isFailure(exit));
+      assert.include(
+        String(Cause.squash(exit._tag === "Failure" ? exit.cause : Cause.empty)),
+        '"live"',
+      );
     }).pipe(Effect.scoped),
   );
 });
