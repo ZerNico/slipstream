@@ -2,7 +2,7 @@
 /* oxlint-disable vitest/no-standalone-expect */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Schema } from "effect";
+import { Effect, Schema, Stream } from "effect";
 import {
   applyRewrites,
   cleanGuide,
@@ -11,9 +11,12 @@ import {
   fillMissingStops,
   RewriteRule,
 } from "./cleanup.ts";
-import { parseXmltv, type XmltvProgramme } from "./xmltv.ts";
+import { collectXmltv, parseXmltvStream, type XmltvProgramme } from "./xmltv.ts";
 
 const fixture = readFileSync(new URL("../fixtures/tvproxy-guide.xml", import.meta.url), "utf8");
+
+/** A whole document parsed into memory. */
+const parseXmltv = (xml: string) => collectXmltv(parseXmltvStream(Stream.make(xml)));
 
 const programme = (fields: Partial<XmltvProgramme>): XmltvProgramme => ({
   _tag: "Programme",
@@ -98,34 +101,26 @@ describe("fillMissingStops", () => {
 describe("rewrite rules", () => {
   const decode = Schema.decodeUnknownSync(Schema.Array(RewriteRule));
 
-  it.effect("splits the tvproxy F1 title into title and sub-title", () =>
+  it.effect("rewrites the tvproxy F1 titles", () =>
     Effect.gen(function* () {
       const rewrites = yield* compileRewrites(
         decode([
           {
             field: "title",
             pattern: "^F1: (?<session>[^-]+?) - (?<event>.+)$",
-            set: { title: "Formel 1", subTitle: "$<event>: $<session>" },
-            channels: ["ch1004"],
+            replacement: "Formel 1: $<event>: $<session>",
           },
         ]),
       );
       const guide = yield* parseXmltv(fixture);
       const cleaned = cleanGuide(guide, { rewrites });
       const f1 = cleaned.programmes.filter((entry) => entry.channel === "ch1004");
-      expect(f1.map((entry) => [entry.title, entry.subTitle]).slice(0, 2)).toEqual([
-        ["Formel 1", "GP Las Vegas: Qualifying"],
-        [
-          "Ferrari Challenge Europe: Trofeo Pirelli - 1. Rennen in Barcelona",
-          "Trofeo Pirelli - 1. Rennen in Barcelona",
-        ],
+      expect(f1.map((entry) => entry.title).slice(0, 2)).toEqual([
+        "Formel 1: GP Las Vegas: Qualifying",
+        "Ferrari Challenge Europe: Trofeo Pirelli - 1. Rennen in Barcelona",
       ]);
       expect(
-        f1.find(
-          (entry) =>
-            entry.title === "Formel 1" &&
-            entry.subTitle?.startsWith("GP Las Vegas: Pressekonferenz"),
-        ),
+        f1.find((entry) => entry.title.startsWith("Formel 1: GP Las Vegas: Pressekonferenz")),
       ).toBeDefined();
       // Rewrites run before duplicate removal, so both copies still collapse into one.
       expect(cleaned.report.duplicatesRemoved).toBe(15);
@@ -133,22 +128,17 @@ describe("rewrite rules", () => {
     }),
   );
 
-  it.effect("applies rules in order, supports flags, $& and $$, and ignores other channels", () =>
+  it.effect("applies rules in order and supports $& and $$", () =>
     Effect.gen(function* () {
       const rewrites = yield* compileRewrites(
         decode([
-          {
-            field: "title",
-            pattern: "^live: (.*)$",
-            flags: "i",
-            set: { title: "$1", subTitle: "Live $$ $&" },
-          },
-          { field: "title", pattern: "^Race$", set: { title: "Grand Prix" } },
-          { field: "subTitle", pattern: "Live", set: { subTitle: "" }, channels: ["elsewhere"] },
+          { field: "title", pattern: "^LIVE: (.*)$", replacement: "$1" },
+          { field: "title", pattern: "^Race$", replacement: "Grand Prix" },
+          { field: "subTitle", pattern: "^Live$", replacement: "Live $$ $&" },
         ]),
       );
-      const result = applyRewrites(rewrites, programme({ title: "LIVE: Race" }));
-      expect(result).toMatchObject({ title: "Grand Prix", subTitle: "Live $ LIVE: Race" });
+      const result = applyRewrites(rewrites, programme({ title: "LIVE: Race", subTitle: "Live" }));
+      expect(result).toMatchObject({ title: "Grand Prix", subTitle: "Live $ Live" });
     }),
   );
 
@@ -156,7 +146,8 @@ describe("rewrite rules", () => {
     Effect.gen(function* () {
       const rewrites = yield* compileRewrites(
         decode([
-          { field: "subTitle", pattern: "^(Wiederholung)$", set: { title: "", subTitle: "" } },
+          { field: "title", pattern: "^Show$", replacement: "" },
+          { field: "subTitle", pattern: "^(Wiederholung)$", replacement: "" },
         ]),
       );
       const result = applyRewrites(
@@ -169,12 +160,9 @@ describe("rewrite rules", () => {
     }),
   );
 
-  it("rejects invalid patterns and stateful flags when decoding", () => {
-    expect(() => decode([{ field: "title", pattern: "(", set: {} }])).toThrow(
+  it("rejects invalid patterns when decoding", () => {
+    expect(() => decode([{ field: "title", pattern: "(", replacement: "" }])).toThrow(
       /not a valid regular expression/,
-    );
-    expect(() => decode([{ field: "title", pattern: "a", flags: "g", set: {} }])).toThrow(
-      /flags g and y are not allowed/,
     );
   });
 
@@ -182,8 +170,8 @@ describe("rewrite rules", () => {
     Effect.gen(function* () {
       const error = yield* Effect.flip(
         compileRewrites([
-          { field: "title", pattern: "ok", set: {} },
-          { field: "title", pattern: "[", set: {} },
+          { field: "title", pattern: "ok", replacement: "" },
+          { field: "title", pattern: "[", replacement: "" },
         ]),
       );
       expect(error._tag).toBe("InvalidRewriteRule");

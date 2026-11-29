@@ -6,13 +6,15 @@ import { Effect, Stream } from "effect";
 import {
   collectXmltv,
   makeXmltvParser,
-  parseXmltv,
   parseXmltvStream,
   XmltvFormatError,
   type XmltvProgramme,
 } from "./xmltv.ts";
 
 const fixture = readFileSync(new URL("../fixtures/tvproxy-guide.xml", import.meta.url), "utf8");
+
+/** A whole document parsed into memory. */
+const parseXmltv = (xml: string) => collectXmltv(parseXmltvStream(Stream.make(xml)));
 const utc = (iso: string) => Date.parse(iso);
 
 const MESSY = `<?xml version="1.0" encoding="UTF-8"?>
@@ -117,7 +119,7 @@ describe("parseXmltv on the tvproxy fixture", () => {
 describe("parseXmltv on messy input", () => {
   it.effect("reads every supported field", () =>
     Effect.gen(function* () {
-      const guide = yield* parseXmltv(MESSY, { preferredLanguages: ["de"] });
+      const guide = yield* parseXmltv(MESSY);
       expect(guide.channels).toEqual([
         {
           _tag: "Channel",
@@ -132,7 +134,7 @@ describe("parseXmltv on messy input", () => {
         channel: "one.example",
         start: utc("2026-11-22T17:30:00Z"),
         stop: utc("2026-11-22T19:00:00Z"),
-        title: "Das Rennen",
+        title: "The Race",
         subTitle: "Teil 2",
         description: "Ein <b>spannendes</b> Rennen mit viel Regen.",
         categories: ["Sport", "Motorsport"],
@@ -148,7 +150,7 @@ describe("parseXmltv on messy input", () => {
         icon: "https://images.example/race.jpg",
         date: "20261122",
         country: "AT",
-        language: "de",
+        language: "en",
         isNew: true,
         premiere: true,
         previouslyShown: false,
@@ -157,10 +159,9 @@ describe("parseXmltv on messy input", () => {
     }),
   );
 
-  it.effect("takes the first language without a preference, allows a missing stop", () =>
+  it.effect("allows a missing stop", () =>
     Effect.gen(function* () {
       const guide = yield* parseXmltv(MESSY);
-      expect(guide.programmes[0]?.title).toBe("The Race");
       expect(guide.programmes[1]).toMatchObject({
         title: "Late Show",
         start: utc("2026-11-22T20:00:00Z"),
@@ -190,13 +191,11 @@ describe("parseXmltv on messy input", () => {
 
   it.effect("caps the number of issue events", () =>
     Effect.gen(function* () {
-      const bad = '<programme start="x" channel="c"><title>t</title></programme>'.repeat(5);
-      const guide = yield* parseXmltv(`<tv>${bad}</tv>`, { maxIssues: 2 });
-      expect(guide.issues.map((issue) => issue.message)).toEqual([
-        'programme on c skipped: unreadable start "x"',
-        'programme on c skipped: unreadable start "x"',
-        "3 more issues not shown",
-      ]);
+      const bad = '<programme start="x" channel="c"><title>t</title></programme>'.repeat(103);
+      const guide = yield* parseXmltv(`<tv>${bad}</tv>`);
+      expect(guide.issues).toHaveLength(101);
+      expect(guide.issues[0]?.message).toBe('programme on c skipped: unreadable start "x"');
+      expect(guide.issues.at(-1)?.message).toBe("3 more issues not shown");
     }),
   );
 

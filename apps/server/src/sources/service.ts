@@ -60,7 +60,7 @@ import {
   toChannel,
 } from "../channels/lineup.ts";
 import { newId } from "../ids.ts";
-import { adapterConfig, programmeRow, streamCandidates } from "./mapping.ts";
+import { adapterConfig, programmeRow, streamCandidates, toRewriteRules } from "./mapping.ts";
 import { SecretBox } from "./secret-box.ts";
 import { sealedColumns, sealStreamUrl, sourceFromRow, type SourceRow } from "./store.ts";
 
@@ -131,15 +131,7 @@ const validate = (input: typeof SourceInput.Type) =>
     ) {
       problems.push({ path: "keptForRecordings", code: "aboveMaxStreams" });
     }
-    const compiled = yield* Effect.result(
-      compileRewrites(
-        input.guideCleanup.rewrites.map((rewrite) => ({
-          field: rewrite.field === "subtitle" ? ("subTitle" as const) : ("title" as const),
-          pattern: rewrite.pattern,
-          set: {},
-        })),
-      ),
-    );
+    const compiled = yield* Effect.result(compileRewrites(toRewriteRules(input.guideCleanup)));
     if (compiled._tag === "Failure") {
       problems.push({
         path: `guideCleanup.rewrites.${compiled.failure.index}.pattern`,
@@ -452,11 +444,17 @@ const makeSources = Effect.gen(function* () {
       }
       yield* bus.publish({ _tag: "GuideRefreshed", sourceId: source.id });
       const check = summarise(snapshot, now);
+      // What parsing skipped and clean-up changed, for whoever wonders why a programme is
+      // missing or renamed (the guide's issue count stops after 100).
       yield* Effect.logInfo("Source refreshed").pipe(
         Effect.annotateLogs({
           source: row.name,
           streams: check.streams,
           programmes: check.programmes,
+          playlistIssues: snapshot.playlist.issues.length,
+          guideIssues: snapshot.guide.issues.length,
+          duplicatesRemoved: snapshot.guide.cleanup.duplicatesRemoved,
+          rewritten: snapshot.guide.cleanup.rewritten,
         }),
       );
       return check;

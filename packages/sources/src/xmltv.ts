@@ -65,16 +65,8 @@ export class XmltvFormatError extends Data.TaggedError("XmltvFormatError")<{
   readonly message: string;
 }> {}
 
-/** Parser settings. */
-export interface XmltvParseOptions {
-  /**
-   * Preferred `lang` values for title, sub-title and description, most preferred first. Without
-   * a match the first element in the document wins.
-   */
-  readonly preferredLanguages?: ReadonlyArray<string> | undefined;
-  /** Stop emitting `Issue` events after this many (default 100); a final one says how many. */
-  readonly maxIssues?: number | undefined;
-}
+/** `Issue` events stop after this many; a final one says how many more there were. */
+const MAX_ISSUES = 100;
 
 /** HTML entities that real feeds use without declaring them, as code points. */
 const EXTRA_ENTITIES: Readonly<Record<string, string>> = Object.fromEntries(
@@ -185,9 +177,7 @@ export interface XmltvPushParser {
  * not `<tv>` or the input ends before any element; wrap it with {@link parseXmltvStream} to get
  * that as a typed failure instead.
  */
-export const makeXmltvParser = (options: XmltvParseOptions = {}): XmltvPushParser => {
-  const preferred = (options.preferredLanguages ?? []).map((lang) => lang.toLowerCase());
-  const maxIssues = options.maxIssues ?? 100;
+export const makeXmltvParser = (): XmltvPushParser => {
   const sax = new SaxesParser<{ xmlns: false; position: true }>({ xmlns: false, position: true });
   sax.ENTITIES = Object.assign(
     Object.create(sax.ENTITIES) as Record<string, string>,
@@ -207,21 +197,14 @@ export const makeXmltvParser = (options: XmltvParseOptions = {}): XmltvPushParse
 
   const issue = (message: string, line?: number) => {
     issueCount++;
-    if (issueCount <= maxIssues) out.push({ _tag: "Issue", message, line });
-  };
-
-  const pick = (candidates: ReadonlyArray<LangText>): LangText | undefined => {
-    for (const lang of preferred) {
-      const found = candidates.find((candidate) => candidate.lang?.toLowerCase() === lang);
-      if (found) return found;
-    }
-    return candidates[0];
+    if (issueCount <= MAX_ISSUES) out.push({ _tag: "Issue", message, line });
   };
 
   const finishProgramme = (draft: ProgrammeDraft) => {
     const start = parseXmltvTime(draft.startRaw);
     const stop = parseXmltvTime(draft.stopRaw);
-    const title = pick(draft.titles);
+    // Of several titles (descriptions…) in different languages, the first in the document.
+    const title = draft.titles[0];
     if (draft.channel === undefined || draft.channel === "") {
       return issue("programme without a channel skipped", draft.line);
     }
@@ -246,8 +229,8 @@ export const makeXmltvParser = (options: XmltvParseOptions = {}): XmltvPushParse
       start,
       stop,
       title: title?.text ?? "",
-      subTitle: pick(draft.subTitles)?.text,
-      description: pick(draft.descriptions)?.text,
+      subTitle: draft.subTitles[0]?.text,
+      description: draft.descriptions[0]?.text,
       categories: draft.categories,
       episode: draft.episode,
       icon: draft.icon,
@@ -459,10 +442,10 @@ export const makeXmltvParser = (options: XmltvParseOptions = {}): XmltvPushParse
       if (!sawRoot) {
         fatal = new XmltvFormatError({ message: "not an XMLTV document: no root element" });
       }
-      if (issueCount > maxIssues) {
+      if (issueCount > MAX_ISSUES) {
         out.push({
           _tag: "Issue",
-          message: `${issueCount - maxIssues} more issues not shown`,
+          message: `${issueCount - MAX_ISSUES} more issues not shown`,
           line: undefined,
         });
       }
@@ -485,10 +468,9 @@ const guard = (run: () => ReadonlyArray<XmltvEvent>) =>
  */
 export const parseXmltvStream = <E, R>(
   input: Stream.Stream<Uint8Array | string, E, R>,
-  options?: XmltvParseOptions,
 ): Stream.Stream<XmltvEvent, E | XmltvFormatError, R> =>
   Stream.suspend(() => {
-    const parser = makeXmltvParser(options);
+    const parser = makeXmltvParser();
     return input.pipe(
       Stream.mapEffect((chunk) => guard(() => parser.write(chunk))),
       Stream.concat(Stream.fromEffect(guard(() => parser.end()))),
@@ -531,12 +513,3 @@ export const collectXmltv = <E, R>(
       return guide;
     },
   );
-
-/**
- * Parses a complete XMLTV document held in memory (fixtures, small feeds).
- */
-export const parseXmltv = (
-  xml: string,
-  options?: XmltvParseOptions,
-): Effect.Effect<XmltvGuide, XmltvFormatError> =>
-  collectXmltv(parseXmltvStream(Stream.make(xml), options));

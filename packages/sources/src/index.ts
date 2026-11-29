@@ -41,13 +41,11 @@ export {
   XmltvFormatError,
   collectXmltv,
   makeXmltvParser,
-  parseXmltv,
   parseXmltvStream,
   type XmltvChannel,
   type XmltvEvent,
   type XmltvGuide,
   type XmltvIssue,
-  type XmltvParseOptions,
   type XmltvProgramme,
   type XmltvPushParser,
 } from "./xmltv.ts";

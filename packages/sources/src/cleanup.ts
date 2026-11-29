@@ -107,36 +107,28 @@ const firstAfter = (values: ReadonlyArray<number>, target: number): number | und
 };
 
 /** Builds a rule's RegExp, or says why it cannot. */
-const ruleRegex = (pattern: string, flags: string | undefined): RegExp | string => {
-  if (/[gy]/.test(flags ?? "")) return "flags g and y are not allowed";
+const ruleRegex = (pattern: string): RegExp | string => {
   try {
-    return new RegExp(pattern, flags);
+    return new RegExp(pattern);
   } catch {
     return "not a valid regular expression";
   }
 };
 
 /**
- * A title/sub-title rewrite. When `field` matches `pattern`, every field in `set` is replaced by
- * its template, where `$1`, `$<name>` and `$&` refer to the match. A rule only touches channels
- * listed in `channels`, or every channel when that is absent.
+ * A title or sub-title rewrite: when `field` matches `pattern`, it becomes `replacement`, where
+ * `$1`, `$<name>` and `$&` refer to the match.
  *
- * Example: `{ field: "title", pattern: "^F1: (.+)$", set: { title: "Formel 1", subTitle: "$1" } }`
+ * Example: `{ field: "title", pattern: "^F1: (.+)$", replacement: "Formel 1: $1" }`
  */
 export const RewriteRule = Schema.Struct({
   field: Schema.Literals(["title", "subTitle"]),
   pattern: Schema.String,
-  /** RegExp flags such as `i`; `g` and `y` are not allowed. */
-  flags: Schema.optionalKey(Schema.String),
-  channels: Schema.optionalKey(Schema.Array(Schema.String)),
-  set: Schema.Struct({
-    title: Schema.optionalKey(Schema.String),
-    subTitle: Schema.optionalKey(Schema.String),
-  }),
+  replacement: Schema.String,
 }).pipe(
   Schema.check(
     Schema.makeFilter((rule) => {
-      const regex = ruleRegex(rule.pattern, rule.flags);
+      const regex = ruleRegex(rule.pattern);
       return typeof regex === "string" ? { path: ["pattern"], issue: regex } : undefined;
     }),
   ),
@@ -154,8 +146,7 @@ export class InvalidRewriteRule extends Data.TaggedError("InvalidRewriteRule")<{
 interface CompiledRule {
   readonly field: "title" | "subTitle";
   readonly regex: RegExp;
-  readonly channels: ReadonlySet<string> | undefined;
-  readonly set: RewriteRule["set"];
+  readonly replacement: string;
 }
 
 /** Rules ready to apply to many programmes. */
@@ -170,15 +161,10 @@ export const compileRewrites = (
   rules: ReadonlyArray<RewriteRule>,
 ): Effect.Effect<CompiledRewrites, InvalidRewriteRule> =>
   Effect.forEach(rules, (rule, index) => {
-    const regex = ruleRegex(rule.pattern, rule.flags);
+    const regex = ruleRegex(rule.pattern);
     return typeof regex === "string"
       ? Effect.fail(new InvalidRewriteRule({ index, message: regex }))
-      : Effect.succeed<CompiledRule>({
-          field: rule.field,
-          regex,
-          channels: rule.channels ? new Set(rule.channels) : undefined,
-          set: rule.set,
-        });
+      : Effect.succeed<CompiledRule>({ field: rule.field, regex, replacement: rule.replacement });
   }).pipe(Effect.map((compiled) => ({ rules: compiled })));
 
 /** Expands `$1`, `$<name>`, `$&` and `$$` in a template from a match. */
@@ -201,21 +187,16 @@ export const applyRewrites = (
 ): XmltvProgramme => {
   let current = programme;
   for (const rule of rewrites.rules) {
-    if (rule.channels && !rule.channels.has(current.channel)) continue;
     const value = current[rule.field];
     if (value === undefined) continue;
     const match = rule.regex.exec(value);
     if (!match) continue;
-    let next = current;
-    if (rule.set.title !== undefined) {
-      const title = expand(rule.set.title, match).trim();
-      if (title !== "") next = { ...next, title };
+    const next = expand(rule.replacement, match).trim();
+    if (rule.field === "title") {
+      if (next !== "") current = { ...current, title: next };
+    } else {
+      current = { ...current, subTitle: next === "" ? undefined : next };
     }
-    if (rule.set.subTitle !== undefined) {
-      const subTitle = expand(rule.set.subTitle, match).trim();
-      next = { ...next, subTitle: subTitle === "" ? undefined : subTitle };
-    }
-    current = next;
   }
   return current;
 };
@@ -224,8 +205,6 @@ export const applyRewrites = (
 export interface GuideCleanup {
   /** Default true. */
   readonly removeDuplicates?: boolean | undefined;
-  /** Default true. */
-  readonly fillMissingStops?: boolean | undefined;
   readonly rewrites?: CompiledRewrites | undefined;
 }
 
@@ -269,7 +248,7 @@ export const cleanGuide = (
     duplicatesRemoved = deduped.removed;
     channels = dedupeChannels(channels);
   }
-  if (cleanup.fillMissingStops ?? true) programmes = fillMissingStops(programmes);
+  programmes = fillMissingStops(programmes);
   return {
     channels,
     programmes,

@@ -264,7 +264,7 @@ describe("source mapping", () => {
         removeDuplicates: true,
         rewrites: [{ field: "subtitle", pattern: "^Folge (\\d+)$", replacement: "Episode $1" }],
       }),
-      [{ field: "subTitle", pattern: "^Folge (\\d+)$", set: { subTitle: "Episode $1" } }],
+      [{ field: "subTitle", pattern: "^Folge (\\d+)$", replacement: "Episode $1" }],
     );
   });
 });

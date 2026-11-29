@@ -104,7 +104,7 @@ describe("M3uXmltvSource", () => {
       const guide = yield* source.fetchGuide(
         config(server.base, {
           guideUrl: `${server.base}/guide.xml`,
-          rewrites: [{ field: "title", pattern: "^F1: ", set: { title: "Formel 1" } }],
+          rewrites: [{ field: "title", pattern: "^F1: ", replacement: "Formel 1" }],
         }),
       );
       expect(guide.programmes.filter((entry) => entry.title === "Formel 1")).toHaveLength(7);

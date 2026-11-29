@@ -51,8 +51,6 @@ export const M3uXmltvConfig = Schema.Struct({
   /** Drop duplicate programmes and channels. Default true. */
   removeDuplicates: Schema.optionalKey(Schema.Boolean),
   rewrites: Schema.optionalKey(Schema.Array(RewriteRule)),
-  /** Preferred guide languages, e.g. `["de", "en"]`. */
-  preferredLanguages: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 
 /** A decoded source config. */
@@ -423,9 +421,7 @@ const makeAdapter = Effect.gen(function* () {
     );
     // Counted after decompression, so a small gzip that inflates without end is cut off too.
     const xml = capBytes(gunzipIfCompressed(bytes, transportError(url)), maxGuideBytes, exceeded);
-    return parseXmltvStream(xml, {
-      preferredLanguages: config.preferredLanguages,
-    }).pipe(
+    return parseXmltvStream(xml).pipe(
       Stream.mapError((error) =>
         error instanceof SourceError
           ? error

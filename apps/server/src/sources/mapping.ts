@@ -21,10 +21,11 @@ export const isHttpUrl = (value: string | undefined): value is string =>
 
 /** Domain clean-up rewrites in the shape the sources adapter takes. */
 export const toRewriteRules = (cleanup: GuideCleanup): Array<RewriteRule> =>
-  cleanup.rewrites.map((rewrite) => {
-    const field = rewrite.field === "subtitle" ? "subTitle" : "title";
-    return { field, pattern: rewrite.pattern, set: { [field]: rewrite.replacement } };
-  });
+  cleanup.rewrites.map((rewrite) => ({
+    field: rewrite.field === "subtitle" ? "subTitle" : "title",
+    pattern: rewrite.pattern,
+    replacement: rewrite.replacement,
+  }));
 
 /** Adapter settings for an M3U source. */
 export const adapterConfig = (
