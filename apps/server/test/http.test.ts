@@ -312,7 +312,7 @@ describe("system", () => {
     const info = await browser.request("GET", "/api/system");
     expect(info.status).toBe(200);
     expect(info.json).toMatchObject({
-      version: "0.1.12",
+      version: "0.1.13",
       timeZone: "Europe/Berlin",
       ffmpeg: { selfCheck: "pending" },
       storage: [
