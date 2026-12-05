@@ -119,7 +119,8 @@ export const UpdateProvider = ({ children }: { readonly children: ReactNode }) =
 
   const start = useCallback(
     async (release: AppRelease) => {
-      const setPhase = phaseFor(generation.current);
+      const token = generation.current;
+      const setPhase = phaseFor(token);
       const fail = (problem: UpdateProblem) => setPhase({ _tag: "Failed", problem });
       const native = nativeUpdater;
       if (native === undefined) {
@@ -141,6 +142,8 @@ export const UpdateProvider = ({ children }: { readonly children: ReactNode }) =
             fail({ _tag: "NoChecksum" });
             return;
           }
+          // Cancelled while the checksums were on their way.
+          if (token !== generation.current) return;
           setPhase({ _tag: "Downloading", received: 0, total: undefined });
           const subscription = native.addListener("onDownloadProgress", (progress) =>
             setPhase({
@@ -181,7 +184,9 @@ export const UpdateProvider = ({ children }: { readonly children: ReactNode }) =
   const later = useCallback(() => {
     const current = promptRef.current;
     if (current === undefined) return;
-    if (current.phase._tag === "Downloading") nativeUpdater?.cancelDownload();
+    if (current.phase._tag === "Preparing" || current.phase._tag === "Downloading") {
+      nativeUpdater?.cancelDownload();
+    }
     dismissed.current.add(current.release.version);
     generation.current += 1;
     setPrompt(undefined);
