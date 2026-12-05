@@ -37,6 +37,7 @@ import { useSession } from "../src/session/session-context.ts";
 import { SessionProvider } from "../src/session/SessionProvider.tsx";
 import { useTheme } from "../src/theme/theme.ts";
 import { ToastHost } from "../src/ui/ToastHost.tsx";
+import { UpdateProvider } from "../src/update/UpdateProvider.tsx";
 
 applyDeviceLocale();
 // Foreground and network state drive TanStack Query, as the browser does on the web.
@@ -104,7 +105,8 @@ const Screens = ({ unauthorized }: { readonly unauthorized: UnauthorizedSignal }
 
 /**
  * Root layout: gestures, fonts, the query cache, the session (server, profiles, live events), the
- * household's time zone, the toasts and the reminder notices around every screen.
+ * household's time zone, the toasts, the reminder notices and the update prompt around every
+ * screen.
  */
 export default function RootLayout() {
   useFollowDeviceLanguage();
@@ -133,7 +135,10 @@ export default function RootLayout() {
                 <ReminderProvider>
                   {/* Phone sheets render here, inside the session, toasts and reminders they use. */}
                   <BottomSheetModalProvider>
-                    <Screens unauthorized={unauthorized} />
+                    {/* The update prompt follows the chosen server, signed in or not. */}
+                    <UpdateProvider>
+                      <Screens unauthorized={unauthorized} />
+                    </UpdateProvider>
                   </BottomSheetModalProvider>
                 </ReminderProvider>
               </HouseholdZone>

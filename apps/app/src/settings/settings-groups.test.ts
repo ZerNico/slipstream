@@ -7,7 +7,15 @@ afterEach(() => setLocale("en"));
 describe("settingsRows", () => {
   it("gives an admin's phone all three groups, This device first", () => {
     const rows = settingsRows({ admin: true, tv: false, shared: true });
-    expect(rows.device).toEqual(["language", "quality", "audioLanguage", "fit", "link", "server"]);
+    expect(rows.device).toEqual([
+      "language",
+      "quality",
+      "audioLanguage",
+      "fit",
+      "link",
+      "server",
+      "update",
+    ]);
     expect(rows.profile).toEqual(["profile", "switch", "add", "signOut"]);
     expect(rows.household).toEqual(["sources", "recording", "users", "playback", "storage"]);
     expect(rowKeys(rows)[0]).toBe("language");
@@ -15,10 +23,17 @@ describe("settingsRows", () => {
 
   it("hides the household from everyone else, and Link TV and Switch profile where they make no sense", () => {
     const rows = settingsRows({ admin: false, tv: true, shared: false });
-    expect(rows.device).toEqual(["language", "quality", "audioLanguage", "fit", "server"]);
+    expect(rows.device).toEqual([
+      "language",
+      "quality",
+      "audioLanguage",
+      "fit",
+      "server",
+      "update",
+    ]);
     expect(rows.profile).toEqual(["profile", "add", "signOut"]);
     expect(rows.household).toEqual([]);
-    expect(rowKeys(rows)).toHaveLength(8);
+    expect(rowKeys(rows)).toHaveLength(9);
   });
 });
 

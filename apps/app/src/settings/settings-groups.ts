@@ -8,7 +8,14 @@ import { householdDefaultHintText, m } from "@slipstream/i18n";
  */
 
 /** A row of This device. */
-export type DeviceRow = "language" | "quality" | "audioLanguage" | "fit" | "link" | "server";
+export type DeviceRow =
+  | "language"
+  | "quality"
+  | "audioLanguage"
+  | "fit"
+  | "link"
+  | "server"
+  | "update";
 
 /** A row of Your profile. */
 export type ProfileRow = "profile" | "switch" | "add" | "signOut";
@@ -25,7 +32,7 @@ export interface SettingsRows {
 
 /**
  * The rows for who is signed in on which device: Link TV only on phones (a TV is linked from a
- * phone), Switch profile only with more than one profile signed in here, the household's
+ * phone), Check for updates (with the app's version) last on every device, Switch profile only with more than one profile signed in here, the household's
  * sections only for an admin.
  */
 export const settingsRows = (input: {
@@ -41,6 +48,7 @@ export const settingsRows = (input: {
     "fit",
     ...(input.tv ? [] : ["link" as const]),
     "server",
+    "update",
   ],
   profile: ["profile", ...(input.shared ? ["switch" as const] : []), "add", "signOut"],
   household: input.admin ? ["sources", "recording", "users", "playback", "storage"] : [],

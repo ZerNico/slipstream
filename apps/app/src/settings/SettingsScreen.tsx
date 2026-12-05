@@ -18,6 +18,7 @@ import { networkKindFor } from "../player/playback.ts";
 import { savePrefs, usePlayerPrefs } from "../player/player-prefs.ts";
 import { useSession } from "../session/session-context.ts";
 import { useTheme } from "../theme/theme.ts";
+import { useAppUpdates } from "../update/update-context.ts";
 import { OptionRow } from "../ui/OptionRow.tsx";
 import { PickerSheet } from "../ui/PickerSheet.tsx";
 import { PhoneHandoff } from "../tv/PhoneHandoff.tsx";
@@ -102,7 +103,8 @@ const GroupHeading = ({ title, note }: { readonly title: string; readonly note?:
 /**
  * Settings as a grouped list, the same groups as the web: who is signed in on which server at
  * the top; This device (its language, its video quality, audio language and Fit or Fill, the same choices the
- * player's Options make, linking a TV on phones, choosing another server); Your profile (the
+ * player's Options make, linking a TV on phones, choosing another server, checking for an
+ * update with the app's version); Your profile (the
  * profile page, switching or adding a profile, signing out); and for an admin the Household's
  * sections, which apply to everyone (on TV each opens on the phone). The rail on TV; on phones
  * the tab bar comes from the tabs layout.
@@ -119,6 +121,7 @@ export const SettingsScreen = () => {
   const [handoff, setHandoff] = useState<Page | undefined>(undefined);
   const [picking, setPicking] = useState<Picking | undefined>(undefined);
   const language = useLanguageChoice();
+  const updates = useAppUpdates();
   const size = isTV ? 1.2 : 1;
   const name = session.account?.displayName ?? "";
   const server = session.stored.server?.name ?? "";
@@ -221,6 +224,21 @@ export const SettingsScreen = () => {
             title={m.settings_change_server()}
             preferredFocus={target === row}
             onPress={session.forgetServer}
+          />
+        );
+      case "update":
+        return (
+          <OptionRow
+            key={row}
+            icon="download"
+            title={m.update_check()}
+            hint={
+              updates.checking
+                ? m.update_check_running()
+                : m.update_app_version({ version: updates.version })
+            }
+            preferredFocus={target === row}
+            onPress={updates.checking ? undefined : updates.check}
           />
         );
     }

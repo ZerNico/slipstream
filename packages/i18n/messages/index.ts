@@ -19,6 +19,7 @@
  * | picker     | `stream-picker.ts` | choosing a big playlist's streams, adding new ones      |
  * | review     | `review.ts`   | needs review: merge, new and gone streams, adding a stream  |
  * | reasons    | `reasons.ts`  | reasons the server reports as keys, never prose              |
+ * | update     | `update.ts`   | updating the Android app to its server's release            |
  *
  * English is the source. Style (docs/design/design-language.html): plain words, no jargon or
  * codes in headlines, no apologies. Say what happened, why, what Slipstream did, then the
@@ -40,6 +41,7 @@ import { series } from "./series.ts";
 import { settings } from "./settings.ts";
 import { shell } from "./shell.ts";
 import { streamPicker } from "./stream-picker.ts";
+import { update } from "./update.ts";
 import { watch } from "./watch.ts";
 
 /** Every area, in the order their keys join the catalogue. */
@@ -57,6 +59,7 @@ export const areas = {
   reasons,
   streamPicker,
   review,
+  update,
 };
 
 /** English, the source catalogue. */
@@ -74,6 +77,7 @@ export const en = {
   ...reasons.en,
   ...streamPicker.en,
   ...review.en,
+  ...update.en,
 };
 
 /** German. A missing key, an extra key or a changed parameter is a type error. */
@@ -91,6 +95,7 @@ export const de: Translation<typeof en> = {
   ...reasons.de,
   ...streamPicker.de,
   ...review.de,
+  ...update.de,
 };
 
 /** Parameter samples for every message that takes parameters. */
@@ -108,6 +113,7 @@ export const samples = {
   ...reasons.samples,
   ...streamPicker.samples,
   ...review.samples,
+  ...update.samples,
 };
 
 /** Keys whose German text matches the English on purpose. */

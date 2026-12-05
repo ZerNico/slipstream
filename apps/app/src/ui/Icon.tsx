@@ -35,7 +35,8 @@ export type IconName =
   | "signOut"
   | "search"
   | "globe"
-  | "pip";
+  | "pip"
+  | "download";
 
 /** Props for {@link Icon}: the glyph, its size in dp and its colour. */
 export interface IconProps {
@@ -227,6 +228,8 @@ const glyph = (name: IconName, stroke: Stroke, filled: Filled) => {
       return <Path d="M14.5 5.5 8 12l6.5 6.5" {...stroke} />;
     case "check":
       return <Path d="M5 12.5 9.8 17 19 7" {...stroke} />;
+    case "download":
+      return <Path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14" {...stroke} />;
     case "delete":
       return (
         <Path
