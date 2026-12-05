@@ -78,6 +78,12 @@ export interface ServerSettings {
   readonly advertise: boolean;
   /** Run the ffmpeg self-check and hardware encoder detection in the background on startup. */
   readonly startupChecks: boolean;
+  /**
+   * Where the Android app's releases are downloaded from: `<base>/v<version>/slipstream-<version>.apk`
+   * and `<base>/v<version>/SHA256SUMS.txt`. GitHub's for this project unless a fork or a
+   * self-build points elsewhere.
+   */
+  readonly appReleaseBaseUrl?: string | undefined;
   /** Capture and scheduling tuning; defaults suit production, tests shorten them. */
   readonly recorder?: RecorderTuning | undefined;
 }
@@ -89,6 +95,23 @@ export interface ServerSettings {
  */
 export const linkOrigin = (settings: Pick<ServerSettings, "publicUrl" | "port">): string =>
   settings.publicUrl ?? `http://localhost:${settings.port}`;
+
+/**
+ * The Android app release for `version`: its APK and the release's checksums under the release
+ * base URL (`SLIPSTREAM_APP_RELEASE_URL`, else GitHub's), laid out as GitHub lays out a release's
+ * assets.
+ */
+export const appRelease = (
+  settings: Pick<ServerSettings, "appReleaseBaseUrl">,
+  version: string,
+): { readonly version: string; readonly apkUrl: string; readonly checksumsUrl: string } => {
+  const base = `${settings.appReleaseBaseUrl ?? DEFAULT_APP_RELEASE_BASE_URL}/v${encodeURIComponent(version)}`;
+  return {
+    version,
+    apkUrl: `${base}/slipstream-${encodeURIComponent(version)}.apk`,
+    checksumsUrl: `${base}/SHA256SUMS.txt`,
+  };
+};
 
 /** Optional capture and scheduling tuning. */
 export interface RecorderTuning {
@@ -109,6 +132,9 @@ export interface RecorderTuning {
    */
   readonly keepRunningMs?: number;
 }
+
+/** Where the project's Android releases are, unless `SLIPSTREAM_APP_RELEASE_URL` says otherwise. */
+export const DEFAULT_APP_RELEASE_BASE_URL = "https://github.com/ZerNico/slipstream/releases/download";
 
 /** Default free-space floor: 20 GiB. */
 export const DEFAULT_FREE_SPACE_FLOOR_BYTES = 20 * 1024 ** 3;
@@ -141,6 +167,7 @@ const fromEnv = () =>
     ),
     advertise: Config.Boolean("SLIPSTREAM_MDNS").pipe(Config.withDefault(true)),
     startupChecks: Config.Boolean("SLIPSTREAM_STARTUP_CHECKS").pipe(Config.withDefault(true)),
+    appReleaseBaseUrl: optional(Config.schema(PublicUrl, "SLIPSTREAM_APP_RELEASE_URL")),
     timeZone: Config.schema(TimeZone, "SLIPSTREAM_TIME_ZONE").pipe(
       Config.withDefault(Intl.DateTimeFormat().resolvedOptions().timeZone),
     ),
@@ -161,6 +188,7 @@ const fromEnv = () =>
       freeSpaceFloorBytes: Math.max(0, Math.round(raw.freeSpaceFloorGb * 1024 ** 3)),
       advertise: raw.advertise,
       startupChecks: raw.startupChecks,
+      appReleaseBaseUrl: raw.appReleaseBaseUrl,
     })),
   );
 

@@ -1,4 +1,5 @@
 export * from "./airing.ts";
+export * from "./app-version.ts";
 export * from "./artwork.ts";
 export * from "./audio-language.ts";
 export * from "./capture.ts";

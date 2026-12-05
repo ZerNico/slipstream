@@ -32,6 +32,28 @@
         }
       }
     },
+    "/api/app/release": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "operationId": "system.appRelease",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "AppRelease",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppRelease"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/system": {
       "get": {
         "tags": [
@@ -15133,6 +15155,26 @@
           "encoder",
           "codecs",
           "rateControl"
+        ],
+        "additionalProperties": false
+      },
+      "AppRelease": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "apkUrl": {
+            "type": "string"
+          },
+          "checksumsUrl": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "apkUrl",
+          "checksumsUrl"
         ],
         "additionalProperties": false
       },

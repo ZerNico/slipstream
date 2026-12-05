@@ -89,12 +89,31 @@ export const HealthStatus = Schema.Struct({ status: Schema.Literal("ok") }).anno
 });
 export type HealthStatus = typeof HealthStatus.Type;
 
-/** System: health probe (public), system info and the live event stream. */
+/**
+ * The Android app release that goes with this server: the server's own version, where its APK
+ * is and the checksums file that lists the APK's SHA-256 (`sha256sum` format). The app updates
+ * itself to it when the server is newer.
+ *
+ * Deliberately stable: an app of any version must read it, also one too old or too new for the
+ * rest of the API. Fields are only ever added; readers ignore the ones they do not know.
+ */
+export const AppRelease = Schema.Struct({
+  /** The server's version, which is also the app's it goes with (`0.1.12`). */
+  version: Schema.String,
+  /** The release APK, `slipstream-<version>.apk`. */
+  apkUrl: Schema.String,
+  /** `SHA256SUMS.txt` of the release, a line `<hex>  slipstream-<version>.apk` among others. */
+  checksumsUrl: Schema.String,
+}).annotate({ identifier: "AppRelease" });
+export type AppRelease = typeof AppRelease.Type;
+
+/** System: health probe and app release (public), system info and the live event stream. */
 export class SystemGroup extends HttpApiGroup.make("system")
   .add(
     HttpApiEndpoint.get("health", "/health", {
       success: HealthStatus,
     }),
+    HttpApiEndpoint.get("appRelease", "/app/release", { success: AppRelease }),
     HttpApiEndpoint.get("info", "/system", { success: SystemInfo }).middleware(Authentication),
     HttpApiEndpoint.get("events", "/events", {
       success: HttpApiSchema.StreamSse({ data: ServerEvent, keepAlive: "30 seconds" }),

@@ -18,7 +18,8 @@ import { Hardware } from "./hardware.ts";
 
 const PackageJson = Schema.Struct({ version: Schema.String });
 
-const serverVersion = (): string => {
+/** The server's version from its package.json, "unknown" when that cannot be read. */
+export const serverVersion = (): string => {
   try {
     const raw = readFileSync(new URL("../../package.json", import.meta.url), "utf8");
     return Schema.decodeUnknownSync(Schema.fromJsonString(PackageJson))(raw).version;

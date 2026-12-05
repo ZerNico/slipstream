@@ -149,7 +149,8 @@ setup and backups.
   [Releases page](https://github.com/ZerNico/slipstream/releases) and install it on your phone or
   TV (on a TV, for example with a downloader app or `adb install`); it runs on arm64, 32-bit ARM
   and x86_64 devices. It finds servers on the local network, and a TV signs in by scanning a QR
-  code with your phone. To build it yourself, see [apps/app/README.md](apps/app/README.md).
+  code with your phone. When the server is updated, the app offers to update itself to the
+  matching release. To build it yourself, see [apps/app/README.md](apps/app/README.md).
 
 ## Development
 

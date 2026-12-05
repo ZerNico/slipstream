@@ -122,6 +122,22 @@ where they differ from running the server directly.
 | `SLIPSTREAM_FREE_SPACE_FLOOR_GB` | `20`                                                   | Free space to keep on the cache. Below it, live TV buffers shrink first, then retention runs early. Running recordings are never cut                                                                              |
 | `SLIPSTREAM_MDNS`                | `true` [`false`]                                       | Announce `_slipstream._tcp` on the local network so the Android app finds the server. In Docker this only works with host networking; see [Finding the server on the network](#finding-the-server-on-the-network) |
 | `SLIPSTREAM_STARTUP_CHECKS`      | `true`                                                 | Run the ffmpeg self-check and hardware encoder detection in the background at startup                                                                                                                             |
+| `SLIPSTREAM_APP_RELEASE_URL`    | `https://github.com/ZerNico/slipstream/releases/download` | Where the Android app downloads the release that matches this server, as `<url>/v<version>/slipstream-<version>.apk` with `<url>/v<version>/SHA256SUMS.txt`. Set it for a fork or your own builds; see [Updating the Android app](#updating-the-android-app) |
+
+## Updating the Android app
+
+The server and the Android app are released together under one version, and an app only fully
+understands a server of its own version. So the app follows the server: when it connects, and when
+it comes back to the foreground, it asks the server which release goes with it
+(`GET /api/app/release`, public and unchanged across versions) and offers to update when the
+server is newer. The app downloads the APK, checks its SHA-256 against the release's
+`SHA256SUMS.txt` and hands it to Android to install over itself. An app newer than its server
+offers nothing; update the server instead.
+
+Android asks once to allow Slipstream to install apps. Updating in place only works for APKs
+signed with the same key as the installed app: the project's releases always are. A fork or a
+self-build signs with its own key, publishes its APKs and checksums laid out the same way, and
+sets `SLIPSTREAM_APP_RELEASE_URL` to their location.
 
 ## Finding the server on the network
 

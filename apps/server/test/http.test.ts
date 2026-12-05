@@ -12,9 +12,10 @@ import { HttpApiClient, HttpApiMiddleware } from "effect/http-api";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Authentication, SlipstreamApi } from "@slipstream/api";
 import { hashPassword } from "../src/auth/crypto.ts";
-import { ServerConfig } from "../src/config.ts";
+import { appRelease, ServerConfig } from "../src/config.ts";
 import { users } from "../src/db/schema.ts";
 import { makeServer } from "../src/server.ts";
+import { serverVersion } from "../src/system/service.ts";
 import { Browser, startTestServer, type TestServer } from "./harness.ts";
 import { testSettings } from "./support.ts";
 
@@ -323,6 +324,28 @@ describe("system", () => {
     const [storage] = (info.json as { storage: Array<{ totalBytes: number; freeBytes: number }> })
       .storage;
     expect(storage!.totalBytes).toBeGreaterThan(storage!.freeBytes);
+  });
+
+  it("names the app release for the server's version to anyone, without signing in", async () => {
+    const response = await fetch(`${server.url}/api/app/release`);
+    expect(response.status).toBe(200);
+    // The same version the system page shows, so a release bump needs no change here.
+    const version = serverVersion();
+    expect(version).toMatch(/^\d+\.\d+\.\d+/u);
+    const base = `https://github.com/ZerNico/slipstream/releases/download/v${version}`;
+    expect(await response.json()).toEqual({
+      version,
+      apkUrl: `${base}/slipstream-${version}.apk`,
+      checksumsUrl: `${base}/SHA256SUMS.txt`,
+    });
+  });
+
+  it("takes the app release from the configured base URL", () => {
+    expect(appRelease({ appReleaseBaseUrl: "https://example.test/tv/releases" }, "0.2.0-rc.1")).toEqual({
+      version: "0.2.0-rc.1",
+      apkUrl: "https://example.test/tv/releases/v0.2.0-rc.1/slipstream-0.2.0-rc.1.apk",
+      checksumsUrl: "https://example.test/tv/releases/v0.2.0-rc.1/SHA256SUMS.txt",
+    });
   });
 });
 
