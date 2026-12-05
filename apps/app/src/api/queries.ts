@@ -412,6 +412,11 @@ export const apiActions = {
   /** Stores this profile's resume position and watched flag for a recording. */
   saveProgress: (progress: PlaybackProgress) =>
     Effect.flatMap(Api, (api) => api.playback.saveState({ payload: progress })),
+  /** Marks recordings watched or unwatched for this profile, each from the start. */
+  markRecordings: (recordingIds: readonly RecordingId[], watched: boolean) =>
+    Effect.flatMap(Api, (api) =>
+      api.playback.markRecordings({ payload: { recordingIds, watched } }),
+    ),
   /** Revokes the device token this client sends. */
   logout: Effect.flatMap(Api, (api) => api.auth.logout()),
   /** Approves or blocks a TV sign-in, optionally as another household profile. */

@@ -22,6 +22,7 @@ import { PageStatus } from "../ui/PageStatus.tsx";
 import { DetailSkeleton } from "../PhoneSkeletons.tsx";
 import { useRecordings } from "../../recordings/use-recordings.ts";
 import { moveChoices, moveSelection } from "../../recordings/move-to-collection.ts";
+import { useMarkWatched } from "../../recordings/use-mark-watched.ts";
 import { useMoveToCollection } from "../../recordings/use-move-to-collection.ts";
 import { PickerSheet } from "../../ui/PickerSheet.tsx";
 import { groupHref } from "../../routes.ts";
@@ -47,6 +48,7 @@ const Detail = ({
   const now = useNow(30_000);
   const { play, protect, remove } = useRecordingActions(entry, () => undefined);
   const move = useMoveToCollection(entry);
+  const marking = useMarkWatched([entry], false);
   const [moving, setMoving] = useState(false);
   const rows = playRows(entry, now);
   const problem = problemLine(entry, all, now);
@@ -223,6 +225,15 @@ const Detail = ({
           trailing={entry.protected ? "check" : undefined}
           onPress={protect}
         />
+        {marking.rows.map((row) => (
+          <ActionRow
+            key={row.mark}
+            icon={row.icon}
+            title={row.title}
+            disabled={marking.busy}
+            onPress={() => marking.mark(row)}
+          />
+        ))}
         <ActionRow icon="delete" title={m.library_delete_ask()} tone="danger" onPress={askDelete} />
       </View>
       {moving ? (

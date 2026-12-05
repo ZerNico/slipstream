@@ -10,12 +10,13 @@ import { Chip } from "../ui/Chip.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Sheet } from "../ui/Sheet.tsx";
 import { useNow } from "../ui/use-now.ts";
+import { useMarkWatched } from "./use-mark-watched.ts";
 import { playRows, useRecordingActions } from "./use-recording-actions.ts";
 
 /**
  * A recording's own sheet (the web's recording page, TV side sheet or phone bottom sheet): the
  * title, one quiet meta line (channel · when · length · size), the problem in one line when it
- * has one, then the ways to watch, Protect, and Delete with a confirm step.
+ * has one, then the ways to watch, Protect, Mark as watched or unwatched, and Delete with a confirm step.
  */
 export const RecordingSheet = ({
   entry,
@@ -35,6 +36,7 @@ export const RecordingSheet = ({
   const problem = problemLine(entry, entries, now);
   const rows = playRows(entry, now);
   const { play, protect, remove } = useRecordingActions(entry, onClose);
+  const marks = useMarkWatched([entry], false);
 
   const running = entry.state === "recording";
   const size = formatters().size(entry.sizeBytes);
@@ -101,6 +103,14 @@ export const RecordingSheet = ({
             preferredFocus={rows.length === 0}
             onPress={protect}
           />
+          {marks.rows.map((row) => (
+            <OptionRow
+              key={row.mark}
+              icon={row.icon}
+              title={row.title}
+              onPress={() => marks.mark(row)}
+            />
+          ))}
           <OptionRow
             icon="delete"
             title={m.library_delete_ask()}

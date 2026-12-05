@@ -7,6 +7,7 @@ import { useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { cardMeta, libraryCard } from "../../data/library.ts";
 import { playerParams } from "../../player/playback.ts";
+import { useMarkWatched } from "../../recordings/use-mark-watched.ts";
 import { useRecordings } from "../../recordings/use-recordings.ts";
 import { useTheme } from "../../theme/theme.ts";
 import { Chip } from "../../ui/Chip.tsx";
@@ -25,6 +26,11 @@ import { recordingHref } from "../../routes.ts";
 
 /** The focus key of a season's button, apart from recording ids. */
 const seasonKey = (name: string) => `season:${name}`;
+/**
+ * The focus key of a "Mark all" button by place, not by mark: the first stays where it is when
+ * marking swaps one for the other, so focus stays on it.
+ */
+const markKey = (index: number) => `mark:${index}`;
 
 /** The page while the library loads: the heading, the line under it and a row of cards. */
 const PlaceSkeleton = () => {
@@ -62,7 +68,8 @@ interface PlaceItem {
 
 /**
  * A place of the library on TV (a collection or a show; the web's group page, Plex's show
- * page): its name and counts, the seasons as buttons when it has them, then its events or
+ * page): its name and counts, Mark all as watched or unwatched, the seasons as buttons when it
+ * has them, then its events or
  * seasons as rows of cards (what is scheduled to land in one dimmed at the row's end), or one
  * grid. OK opens the recording's page; a long press plays it. The focused card's picture fills
  * the screen behind; back from a page or the player, focus returns to the card.
@@ -99,9 +106,14 @@ export const TvPlacePage = ({ groupKey }: { readonly groupKey: string }) => {
             ],
           }));
   const cardKeys = sections.flatMap((section) => section.items.map((item) => item.entry.id));
+  const marking = useMarkWatched(page?.group.entries ?? [], true);
   // Focus starts on the first card; a picked season keeps it on the season's button.
-  const { target, opening } = useReturnFocus({
-    keys: [...(page?.seasons ?? []).map(seasonKey), ...cardKeys],
+  const { target, opening, focus } = useReturnFocus({
+    keys: [
+      ...marking.rows.map((_, index) => markKey(index)),
+      ...(page?.seasons ?? []).map(seasonKey),
+      ...cardKeys,
+    ],
     first: season === undefined ? cardKeys[0] : seasonKey(season),
   });
 
@@ -195,6 +207,25 @@ export const TvPlacePage = ({ groupKey }: { readonly groupKey: string }) => {
                   })}
             </Text>
           </View>
+          {marking.rows.length === 0 ? null : (
+            <View style={{ flexDirection: "row", gap: 0.6 * em, paddingLeft: CARD_LIFT_ROOM * em }}>
+              {marking.rows.map((row, index) => (
+                <FocusButton
+                  key={markKey(index)}
+                  label={row.title}
+                  icon={row.icon}
+                  variant="ghost"
+                  preferredFocus={target === markKey(index)}
+                  onFocus={() => spotlight.set(undefined)}
+                  onPress={() => {
+                    // A second button goes once pressed; the first is there either way.
+                    focus(markKey(0));
+                    marking.mark(row);
+                  }}
+                />
+              ))}
+            </View>
+          )}
           {page.seasons.length === 0 ? null : (
             <ScrollView
               horizontal

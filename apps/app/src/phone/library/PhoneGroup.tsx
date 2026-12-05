@@ -8,11 +8,13 @@ import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { libraryCard } from "../../data/library.ts";
 import { useTheme } from "../../theme/theme.ts";
+import { FocusButton } from "../../ui/FocusButton.tsx";
 import { useNow } from "../../ui/use-now.ts";
 import { BackHeader } from "../BackHeader.tsx";
 import { PageStatus } from "../ui/PageStatus.tsx";
 import { ListSkeleton } from "../PhoneSkeletons.tsx";
 import { EntryRow } from "./EntryRow.tsx";
+import { useMarkWatched } from "../../recordings/use-mark-watched.ts";
 import { useRecordings } from "../../recordings/use-recordings.ts";
 import { recordingHref } from "../../routes.ts";
 
@@ -67,8 +69,8 @@ const SeasonChip = ({
 };
 
 /**
- * A place of the library on a phone (the web's group page): its name and counts, the seasons
- * as chips when it has them, then its events or seasons as sections (what is scheduled to land
+ * A place of the library on a phone (the web's group page): its name and counts, Mark all as
+ * watched or unwatched, the seasons as chips when it has them, then its events or seasons as sections (what is scheduled to land
  * in one listed dimmed under it), or one list. A row opens the recording's page.
  */
 export const PhoneGroup = ({ groupKey }: { readonly groupKey: string }) => {
@@ -79,6 +81,10 @@ export const PhoneGroup = ({ groupKey }: { readonly groupKey: string }) => {
   const library = useRecordings();
   const [season, setSeason] = useState<string | undefined>(undefined);
   const labels = pathLabels();
+  const page = library.loading
+    ? undefined
+    : groupPage(groupKey, library.all, library.collections, labels, season);
+  const marking = useMarkWatched(page?.group.entries ?? [], true);
   if (library.loading) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -90,7 +96,6 @@ export const PhoneGroup = ({ groupKey }: { readonly groupKey: string }) => {
   if (library.error !== null) {
     return <PageStatus title={m.library_error_title()} onRetry={library.retry} />;
   }
-  const page = groupPage(groupKey, library.all, library.collections, labels, season);
   if (page === undefined) return <PageStatus title={m.library_group_missing()} />;
   // Its episodes as one virtualised list: section headings and rows in reading order.
   const items: readonly GroupItem[] =
@@ -161,6 +166,22 @@ export const PhoneGroup = ({ groupKey }: { readonly groupKey: string }) => {
                 fresh: page.group.newCount,
               })}
         </Text>
+        {marking.rows.length === 0 ? null : (
+          <View
+            style={{ flexDirection: "row", flexWrap: "wrap", gap: 0.6 * em, paddingTop: 0.4 * em }}
+          >
+            {marking.rows.map((markRow) => (
+              <FocusButton
+                key={markRow.mark}
+                label={markRow.title}
+                icon={markRow.icon}
+                size={0.9}
+                disabled={marking.busy}
+                onPress={() => marking.mark(markRow)}
+              />
+            ))}
+          </View>
+        )}
       </View>
       {page.seasons.length === 0 ? null : (
         <ScrollView

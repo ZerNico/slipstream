@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { BackHandler, StyleSheet, Text, View } from "react-native";
 import { problemLine } from "../../data/recording-text.ts";
 import { useRecordings } from "../../recordings/use-recordings.ts";
+import { useMarkWatched } from "../../recordings/use-mark-watched.ts";
 import { playRows, useRecordingActions } from "../../recordings/use-recording-actions.ts";
 import { useTheme } from "../../theme/theme.ts";
 import { CaptureTimeline } from "../../ui/CaptureTimeline.tsx";
@@ -25,6 +26,11 @@ const TIMELINE_EM = 34;
 
 /** Focus keys of the buttons after the ways to watch. */
 const PROTECT_KEY = "protect";
+/**
+ * The watched marks by place, not by mark: the first stays where it is when marking swaps
+ * "Mark as watched" for "Mark as unwatched", so focus stays on it.
+ */
+const markKey = (index: number) => `mark-${index}`;
 const DELETE_KEY = "delete";
 const PLACE_KEY = "place";
 
@@ -108,12 +114,14 @@ const Detail = ({
     if (confirming) back();
   });
   const rows = playRows(entry, now);
+  const marking = useMarkWatched([entry], false);
   // Focus starts on the first way to watch; back from the player, the show or the question it
   // returns to the button pressed (Delete… after Cancel).
-  const { target, opening } = useReturnFocus({
+  const { target, opening, focus } = useReturnFocus({
     keys: [
       ...rows.map((row) => row.key),
       PROTECT_KEY,
+      ...marking.rows.map((_, index) => markKey(index)),
       DELETE_KEY,
       ...(place === undefined ? [] : [PLACE_KEY]),
     ],
@@ -293,6 +301,21 @@ const Detail = ({
             preferredFocus={target === PROTECT_KEY}
             onPress={protect}
           />
+          {marking.rows.map((row, index) => (
+            <FocusButton
+              key={markKey(index)}
+              label={row.title}
+              icon={row.icon}
+              size={1.2}
+              variant="ghost"
+              preferredFocus={target === markKey(index)}
+              onPress={() => {
+                // A second mark goes once pressed; the first is there either way.
+                focus(markKey(0));
+                marking.mark(row);
+              }}
+            />
+          ))}
           <FocusButton
             label={m.library_delete_ask()}
             icon="delete"
@@ -327,7 +350,7 @@ const Detail = ({
  * A recording's page on TV (Infuse, Plex; the web's recording page): its picture fills the
  * screen behind, the title large, one quiet line, the problem when it has one, how far it is
  * captured and watched, the description, then one row of buttons: the ways to watch (focus
- * starts on the first), Protect, Delete with a confirm step, and the show it belongs to (back
+ * starts on the first), Protect, Mark as watched or unwatched, Delete with a confirm step, and the show it belongs to (back
  * to it, when the page was opened from there).
  */
 export const TvRecordingPage = ({ id }: { readonly id: string }) => {
