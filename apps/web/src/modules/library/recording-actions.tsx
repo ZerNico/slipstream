@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type RefObject, useEffect, useRef } from "react";
 import type { RecordingId, RuleId } from "@slipstream/domain";
-import { useDeleteRecording, useSaveProgress, useUpdateRecording } from "~/api/mutations.ts";
+import { useDeleteRecording, useUpdateRecording } from "~/api/mutations.ts";
 import { formatBytes } from "~/i18n/formats.ts";
 import { dayPill, m } from "@slipstream/i18n";
 import { Icon } from "~/ui/icon.tsx";
@@ -12,13 +12,14 @@ import { toast } from "~/ui/toast-manager.ts";
 import { cn } from "~/ui/utils.ts";
 import { type DeleteChoice, deleteRequest, type PrimaryAction, primaryLabel } from "./detail.ts";
 import { recordedSpan, type Entry } from "./library.ts";
+import { WatchedMenuItems } from "./watched-marks.tsx";
 
 const failedToast = () => toast({ title: m.library_action_failed(), type: "error" });
 
 /**
  * The detail's action row. Failed: Delete. Scheduled: when it starts, Skip this and the series
  * recording's options. Otherwise: Play (or the watch choice), Protect and the ⋯ menu with Mark
- * as watched and Delete.
+ * as watched or unwatched and Delete.
  */
 export function RecordingActions({
   id,
@@ -53,7 +54,6 @@ export function RecordingActions({
   const navigate = useNavigate();
   const update = useUpdateRecording();
   const skip = useDeleteRecording();
-  const progress = useSaveProgress();
   if (failed) {
     return (
       <div className="flex flex-wrap items-center gap-2.5">
@@ -154,23 +154,7 @@ export function RecordingActions({
             </IconButton>
           }
         >
-          <MenuItem
-            icon={<Icon icon={CheckIcon} size={16} />}
-            disabled={entry?.watched ?? true}
-            onSelect={() =>
-              entry &&
-              progress.mutate(
-                {
-                  target: { _tag: "Recording", recordingId: entry.id },
-                  positionMillis: 0,
-                  watched: true,
-                },
-                { onSuccess: () => toast({ title: m.library_marked_watched() }) },
-              )
-            }
-          >
-            {m.library_mark_watched()}
-          </MenuItem>
+          {entry ? <WatchedMenuItems entry={entry} /> : null}
           <MenuSeparator />
           <MenuItem icon={<Icon icon={DeleteIcon} size={16} />} onSelect={onAskDelete}>
             {m.library_delete_ask()}

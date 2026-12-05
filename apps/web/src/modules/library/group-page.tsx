@@ -19,6 +19,7 @@ import { itemName, recordedSpan, type Entry } from "./library.ts";
 import { tileGrid } from "./grids.ts";
 import { type LibraryData, useLibraryData } from "./queries.ts";
 import { RecordingCard } from "./recording-card.tsx";
+import { MarkAllButtons } from "./watched-marks.tsx";
 import { keepWords } from "./words.ts";
 import { channelMark, epochMs } from "@slipstream/domain";
 
@@ -204,9 +205,9 @@ export function GroupPage({ groupKey, season }: { groupKey: string; season: stri
                 {collection ? ` · ${keepWords(collection.retention)}` : ""}
               </Sk>
             </p>
-            {data.isAdmin ? (
-              <div className="flex flex-wrap items-center gap-2.5">
-                {collection ? (
+            <div className="flex flex-wrap items-center gap-2.5 empty:hidden">
+              {data.isAdmin ? (
+                collection ? (
                   <Button
                     icon={<Icon icon={EditIcon} size={16} />}
                     nativeButton={false}
@@ -224,9 +225,10 @@ export function GroupPage({ groupKey, season }: { groupKey: string; season: stri
                   >
                     {m.library_make_collection()}
                   </Button>
-                )}
-              </div>
-            ) : null}
+                )
+              ) : null}
+              {group ? <MarkAllButtons entries={group.entries} /> : null}
+            </div>
           </div>
         </div>
         {model && model.seasons.length > 1 ? (

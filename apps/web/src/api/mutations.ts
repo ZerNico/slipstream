@@ -24,6 +24,7 @@ import type {
   SourceId,
   SourceInput,
   SourceUpdate,
+  WatchedMark,
 } from "@slipstream/domain";
 import { useApi } from "./hooks.ts";
 import { invalidateFor } from "./invalidation.ts";
@@ -447,6 +448,27 @@ export const useSaveProgress = () => {
       readonly positionMillis: number;
       readonly watched: boolean;
     }) => api.call((c) => c.playback.saveState({ payload: input })),
+    onSuccess: () => invalidateFor(client, "progress"),
+  });
+};
+
+/**
+ * Marks recordings watched or unwatched, each from the start (`markedProgress`): one from its
+ * menu, or a group's "Mark all". Unwatched ones leave Continue watching and are "New" again.
+ */
+export const useMarkRecordings = () => {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: {
+      readonly recordingIds: readonly RecordingId[];
+      readonly mark: WatchedMark;
+    }) =>
+      api.call((c) =>
+        c.playback.markRecordings({
+          payload: { recordingIds: input.recordingIds, watched: input.mark === "watched" },
+        }),
+      ),
     onSuccess: () => invalidateFor(client, "progress"),
   });
 };

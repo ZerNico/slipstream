@@ -263,6 +263,20 @@ describe("every write the web makes, against the mock server", () => {
     );
     expect(state.positionMillis).toBe(60_000);
     expect(removedFrom(client, keys.continueWatching)).toBe(true);
+    const recordingId = RecordingId.make("presse-qualifying");
+    const stateOf = () =>
+      server.data.playback.find(
+        (saved) => saved.target._tag === "Recording" && saved.target.recordingId === recordingId,
+      );
+    await run((m) =>
+      m.useMarkRecordings.mutateAsync({ recordingIds: [recordingId], mark: "watched" }),
+    );
+    expect(stateOf()).toMatchObject({ positionMillis: 0, watched: true });
+    await run((m) =>
+      m.useMarkRecordings.mutateAsync({ recordingIds: [recordingId], mark: "unwatched" }),
+    );
+    expect(stateOf()).toMatchObject({ positionMillis: 0, watched: false });
+    expect(removedFrom(client, keys.recordingList)).toBe(true);
     const saved = await run((m) =>
       m.useSavePlaybackSettings.mutateAsync({
         ...server.data.playbackSettings,

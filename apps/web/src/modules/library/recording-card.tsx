@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode } from "react";
 import { isNew, isRecorded, MINUTE, recordingGapSummary } from "@slipstream/domain";
-import { useSaveProgress, useUpdateRecording } from "~/api/mutations.ts";
+import { useUpdateRecording } from "~/api/mutations.ts";
 import { formatClock } from "~/i18n/formats.ts";
 import { dayPill, m } from "@slipstream/i18n";
 import { Artwork } from "~/ui/artwork/artwork.tsx";
@@ -17,6 +17,7 @@ import { cn } from "~/ui/utils.ts";
 import { channelLabel, entrySubject } from "./art.ts";
 import { recordedSpan, resumeMillis, type Entry } from "./library.ts";
 import type { LibraryData } from "./queries.ts";
+import { WatchedMenuItems } from "./watched-marks.tsx";
 
 /** Less missing than this stays off the card: "0 min missing" would only alarm. */
 const cardMissingFromMs = MINUTE;
@@ -145,13 +146,12 @@ export function RecordingCard({
 const failedToast = () => toast({ title: m.library_action_failed(), type: "error" });
 
 /**
- * A recording card's ⋯ menu: Details, Keep forever, Mark as watched and Delete… (which opens
+ * A recording card's ⋯ menu: Details, Keep forever, Mark as watched or unwatched and Delete… (which opens
  * the detail with the Delete question showing). On phones it is a sheet under
  * `?dlg=card:<id>`, so only the pressed card's menu opens.
  */
 function CardMenu({ entry, title }: { entry: Entry; title: string }) {
   const update = useUpdateRecording();
-  const progress = useSaveProgress();
   const failed = entry.state === "failed";
   return (
     <span className="card-more sk-hide">
@@ -197,25 +197,7 @@ function CardMenu({ entry, title }: { entry: Entry; title: string }) {
             >
               {entry.protected ? m.library_unprotect() : m.library_protect()}
             </MenuItem>
-            <MenuItem
-              icon={<Icon icon={CheckIcon} size={16} />}
-              disabled={entry.watched}
-              onSelect={() =>
-                progress.mutate(
-                  {
-                    target: { _tag: "Recording", recordingId: entry.id },
-                    positionMillis: 0,
-                    watched: true,
-                  },
-                  {
-                    onSuccess: () => toast({ title: m.library_marked_watched() }),
-                    onError: failedToast,
-                  },
-                )
-              }
-            >
-              {m.library_mark_watched()}
-            </MenuItem>
+            <WatchedMenuItems entry={entry} />
           </>
         )}
         <MenuSeparator />

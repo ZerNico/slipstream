@@ -102,6 +102,28 @@ export const playbackGroup = (ctx: MockContext) => {
           return state;
         }),
       )
+      .handle("markRecordings", ({ payload }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          const marked = new Set<string>(payload.recordingIds);
+          const others = data.playback.filter(
+            (state) =>
+              state.userId !== user.id ||
+              state.target._tag !== "Recording" ||
+              !marked.has(state.target.recordingId),
+          );
+          data.playback = [
+            ...others,
+            ...payload.recordingIds.map((recordingId) => ({
+              target: { _tag: "Recording" as const, recordingId },
+              positionMillis: 0,
+              watched: payload.watched,
+              userId: user.id,
+              updatedAt: now(),
+            })),
+          ];
+        }),
+      )
       .handle("continueWatching", () =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;

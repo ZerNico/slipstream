@@ -20,6 +20,7 @@ import type { MockServer } from "~/api/mock/server.ts";
 import { mockApi } from "~/api/mock/testing.ts";
 import { validateOverlaySearch } from "~/ui/overlay/overlay-state.ts";
 import { CollectionEditor } from "./collection-editor.tsx";
+import { GroupPage } from "./group-page.tsx";
 import { LibraryPage } from "./library-page.tsx";
 import { RecordingPage } from "./recording-page.tsx";
 import { ScheduledPage } from "./scheduled-page.tsx";
@@ -326,6 +327,26 @@ describe("a recording card's ⋯ menu", () => {
     expect(view.search()["ask"]).toBe("delete");
   });
 
+  it("marks it watched, then unwatched again", async () => {
+    const view = await render(<LibraryPage view="collections" filter="all" query="" />);
+    const stateOf = () =>
+      view.server.data.playback.find(
+        (state) => state.target._tag === "Recording" && state.target.recordingId === id,
+      );
+    await openMenu(view);
+    await view.waitFor(() => expect(item("Mark as watched")).toBeDefined());
+    expect(item("Mark as unwatched")).toBeUndefined();
+    await view.click(item("Mark as watched"));
+    await view.waitFor(() => expect(stateOf()).toMatchObject({ watched: true, positionMillis: 0 }));
+    await openMenu(view);
+    await view.waitFor(() => expect(item("Mark as unwatched")).toBeDefined());
+    expect(item("Mark as watched")).toBeUndefined();
+    await view.click(item("Mark as unwatched"));
+    await view.waitFor(() =>
+      expect(stateOf()).toMatchObject({ watched: false, positionMillis: 0 }),
+    );
+  });
+
   it("opens only the pressed card's menu as a sheet on phones", async () => {
     const matchMedia = window.matchMedia.bind(window);
     // A phone: the menus' query (coarse pointer, narrow) matches.
@@ -346,6 +367,34 @@ describe("a recording card's ⋯ menu", () => {
     await view.waitFor(() => expect(view.search()["dlg"]).toBe(`card:${id}`));
     await view.waitFor(() => expect(document.querySelectorAll("[role=menu]")).toHaveLength(1));
     expect(item("Keep forever")).toBeDefined();
+  });
+});
+
+describe("a group page", () => {
+  it("marks all watched, then all unwatched", async () => {
+    const view = await render(<GroupPage groupKey="formel-1" season={undefined} />);
+    const inGroup = new Set<string>(
+      view.server.data.recordings
+        .filter((entry) => entry.group.collectionId === "formel-1")
+        .map((entry) => entry.id),
+    );
+    const watchedCount = () =>
+      view.server.data.playback.filter(
+        (state) =>
+          state.target._tag === "Recording" &&
+          inGroup.has(state.target.recordingId) &&
+          state.watched &&
+          state.positionMillis === 0,
+      ).length;
+    await view.waitFor(() => expect(view.button("Mark all as watched")).toBeDefined());
+    await view.click(view.button("Mark all as watched"));
+    await view.waitFor(() => expect(view.button("Mark all as watched")).toBeUndefined());
+    expect(view.button("Mark all as unwatched")).toBeDefined();
+    expect(watchedCount()).toBeGreaterThan(1);
+    await view.click(view.button("Mark all as unwatched"));
+    await view.waitFor(() => expect(view.button("Mark all as unwatched")).toBeUndefined());
+    expect(view.button("Mark all as watched")).toBeDefined();
+    expect(watchedCount()).toBe(0);
   });
 });
 
