@@ -109,6 +109,16 @@ export const PlaybackProgress = Schema.Struct({
 export type PlaybackProgress = typeof PlaybackProgress.Type;
 
 /**
+ * Marks recordings watched or unwatched at once ("Mark all as watched" on a group): each from
+ * the start (`markedProgress` in the domain), so unwatched ones are "New" again.
+ */
+export const WatchedMarking = Schema.Struct({
+  recordingIds: Schema.Array(RecordingId),
+  watched: Schema.Boolean,
+}).annotate({ identifier: "WatchedMarking" });
+export type WatchedMarking = typeof WatchedMarking.Type;
+
+/**
  * Playback: sessions with their adaptive ladder (`decideLadder` in the domain), decided again
  * when the speed, quality or audio language changes, plus resume positions and continue watching. A live or
  * range session that needs a stream no source can give answers `StreamLimitReached`; a range the
@@ -141,6 +151,14 @@ export class PlaybackGroup extends HttpApiGroup.make("playback")
       payload: PlaybackProgress,
       success: PlaybackState,
       error: [NotFound, InvalidInput],
+    }),
+    /**
+     * Stores `WatchedMarking` for every recording in one go; a recording the viewer does not see
+     * fails the whole request with `NotFound` and nothing changes.
+     */
+    HttpApiEndpoint.put("markRecordings", "/state/recordings", {
+      payload: WatchedMarking,
+      error: NotFound,
     }),
     HttpApiEndpoint.get("continueWatching", "/continue", {
       success: Schema.Array(PlaybackState),

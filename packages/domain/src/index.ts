@@ -55,3 +55,4 @@ export * from "./transcode.ts";
 export * from "./ladder.ts";
 export * from "./user.ts";
 export * from "./watch-choice.ts";
+export * from "./watched-mark.ts";

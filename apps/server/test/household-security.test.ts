@@ -632,6 +632,17 @@ describe("rule regexes", () => {
   });
 });
 
+/** A recording's playback state as `browser` sees it. */
+const playbackStateOf = async (browser: Browser, id: string) =>
+  (await browser.request("GET", `/api/playback/state/recordings/${id}`)).json as {
+    positionMillis: number;
+    watched: boolean;
+  };
+
+/** Marks recordings watched or unwatched at once. */
+const markRecordings = (browser: Browser, recordingIds: string[], watched: boolean) =>
+  browser.request("PUT", "/api/playback/state/recordings", { recordingIds, watched });
+
 describe("playback state", () => {
   it("answers NotFound for recordings and programmes outside the viewer's access", async () => {
     const onF1 = unrecorded(
@@ -674,6 +685,45 @@ describe("playback state", () => {
     expect((await admin.request("GET", `/api/playback/state/recordings/${hidden.id}`)).status).toBe(
       200,
     );
+  });
+
+  it("marks recordings watched and unwatched at once, from the start, all or none", async () => {
+    const first = unrecorded(
+      await recordedProgrammes(),
+      (programme) => programme.channelId === f1.id,
+    );
+    const one = (await record(admin, first)).json as { id: string };
+    const second = unrecorded(
+      await recordedProgrammes(),
+      (programme) => programme.channelId === f1.id,
+    );
+    const other = (await record(admin, second)).json as { id: string };
+    await admin.request(
+      "PUT",
+      "/api/playback/state",
+      progress({ _tag: "Recording", recordingId: one.id }),
+    );
+    expect((await markRecordings(admin, [one.id, other.id, one.id], true)).status).toBe(204);
+    for (const id of [one.id, other.id]) {
+      expect(await playbackStateOf(admin, id)).toMatchObject({ positionMillis: 0, watched: true });
+    }
+
+    await admin.request(
+      "PUT",
+      "/api/playback/state",
+      progress({ _tag: "Recording", recordingId: one.id }),
+    );
+    expect((await markRecordings(admin, [one.id, other.id], false)).status).toBe(204);
+    for (const id of [one.id, other.id]) {
+      expect(await playbackStateOf(admin, id)).toMatchObject({ positionMillis: 0, watched: false });
+    }
+
+    // One recording it may not mark, and none is marked.
+    expect((await markRecordings(admin, [one.id, "no-such-recording"], true)).status).toBe(404);
+    expect(await playbackStateOf(admin, one.id)).toMatchObject({ watched: false });
+    const { browser } = await guest("marker", { channelIds: [news.id], mayRecord: false });
+    expect((await markRecordings(browser, [one.id], true)).status).toBe(404);
+    expect((await markRecordings(browser, [], true)).status).toBe(204);
   });
 });
 

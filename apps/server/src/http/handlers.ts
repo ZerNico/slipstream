@@ -363,6 +363,8 @@ const PlaybackHandlers = HttpApiBuilder.group(SlipstreamApi, "playback", (handle
         Effect.flatMap(withUser, (user) => playback.state(user, params.recordingId)),
       saveState: ({ payload }) =>
         Effect.flatMap(withUser, (user) => playback.saveState(user, payload)),
+      markRecordings: ({ payload }) =>
+        Effect.flatMap(withUser, (user) => playback.markRecordings(user, payload)),
       continueWatching: () => Effect.flatMap(withUser, playback.continueWatching),
     });
   }),

@@ -50,6 +50,7 @@ import {
   type PlaybackSession,
   type PlaybackSessionRequest,
   type PlaybackSessionUpdate,
+  type WatchedMarking,
 } from "@slipstream/api";
 import { probe } from "@slipstream/recorder";
 import {
@@ -58,6 +59,7 @@ import {
   decideLadder,
   type Instant,
   isAnchor,
+  markedProgress,
   PlaybackSessionId,
   type PlaybackState,
   qualityRequest,
@@ -88,6 +90,7 @@ import { ServerConfig } from "../config.ts";
 import { overlapping } from "../captures/segments.ts";
 import { Db } from "../db/client.ts";
 import {
+  chunks,
   readPlaybackRequest,
   readStreamInfo,
   storePlaybackRequest,
@@ -349,6 +352,9 @@ const toState = (row: typeof playbackStates.$inferSelect): PlaybackState => ({
   watched: row.watched,
   updatedAt: toInstant(row.updatedAt),
 });
+
+/** Playback states per insert when marking many recordings (six variables each). */
+const MARK_BATCH = 500;
 
 const targetKey = (target: PlaybackTarget) =>
   target._tag === "Recording"
@@ -1389,6 +1395,48 @@ const makePlayback = Effect.gen(function* () {
       return toState(row);
     });
 
+  /**
+   * Marks recordings watched or unwatched, each from the start, in one transaction; `NotFound`
+   * for any the viewer does not see, before anything is written.
+   */
+  const markRecordings = (actor: User, marking: WatchedMarking) =>
+    Effect.gen(function* () {
+      const viewer = yield* loadViewer(read, actor);
+      const recordingIds = [...new Set(marking.recordingIds)];
+      for (const recordingId of recordingIds) yield* requireRecording(viewer, recordingId);
+      if (recordingIds.length === 0) return;
+      const { positionMillis, watched } = markedProgress(marking.watched ? "watched" : "unwatched");
+      const updatedAt = yield* Clock.currentTimeMillis;
+      yield* write
+        .transaction((tx) =>
+          Effect.gen(function* () {
+            for (const batch of chunks(recordingIds, MARK_BATCH)) {
+              yield* tx
+                .insert(playbackStates)
+                .values(
+                  batch.map((recordingId) => ({
+                    userId: actor.id,
+                    targetKind: "Recording" as const,
+                    targetId: recordingId,
+                    positionMillis,
+                    watched,
+                    updatedAt,
+                  })),
+                )
+                .onConflictDoUpdate({
+                  target: [
+                    playbackStates.userId,
+                    playbackStates.targetKind,
+                    playbackStates.targetId,
+                  ],
+                  set: { positionMillis, watched, updatedAt },
+                });
+            }
+          }),
+        )
+        .pipe(Effect.orDie);
+    });
+
   const continueWatching = (actor: User) =>
     read
       .select()
@@ -1456,6 +1504,7 @@ const makePlayback = Effect.gen(function* () {
     prune,
     state,
     saveState,
+    markRecordings,
     continueWatching,
     liveSessions,
     stopLive,

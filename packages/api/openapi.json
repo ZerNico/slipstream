@@ -7242,6 +7242,58 @@
         }
       }
     },
+    "/api/playback/state/recordings": {
+      "put": {
+        "tags": [
+          "Playback"
+        ],
+        "operationId": "playback.markRecordings",
+        "parameters": [],
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundEncoded"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WatchedMarking"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/api/playback/continue": {
       "get": {
         "tags": [
@@ -8481,6 +8533,26 @@
             "additionalProperties": false
           }
         ]
+      },
+      "WatchedMarking": {
+        "type": "object",
+        "properties": {
+          "recordingIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "watched": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "recordingIds",
+          "watched"
+        ],
+        "additionalProperties": false
       },
       "PlaybackProgress": {
         "type": "object",

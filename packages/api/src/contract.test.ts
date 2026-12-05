@@ -337,6 +337,7 @@ const PlaybackHandlers = HttpApiBuilder.group(SlipstreamApi, "playback", (handle
     endSession: () => unused,
     state: () => unused,
     saveState: () => unused,
+    markRecordings: () => unused,
     continueWatching: () => Effect.succeed([]),
   }),
 );
