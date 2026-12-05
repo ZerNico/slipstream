@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareVersions, isAppUpdate } from "../src/app-version.ts";
+import { compareVersions } from "../src/app-version.ts";
 
 describe("compareVersions", () => {
   it("compares numbers numerically, not as text", () => {
@@ -29,19 +29,5 @@ describe("compareVersions", () => {
     expect(compareVersions("unknown", "0.1.12")).toBeUndefined();
     expect(compareVersions("0.1", "0.1.12")).toBeUndefined();
     expect(compareVersions("0.1.12", "")).toBeUndefined();
-  });
-});
-
-describe("isAppUpdate", () => {
-  it("offers the server's release only when the server is newer", () => {
-    expect(isAppUpdate({ app: "0.1.12", server: "0.1.13" })).toBe(true);
-    expect(isAppUpdate({ app: "0.1.12", server: "0.1.12" })).toBe(false);
-    expect(isAppUpdate({ app: "0.1.13", server: "0.1.12" })).toBe(false);
-    expect(isAppUpdate({ app: "0.2.0-rc.1", server: "0.2.0" })).toBe(true);
-  });
-
-  it("offers nothing when a version cannot be read", () => {
-    expect(isAppUpdate({ app: "unknown", server: "0.1.13" })).toBe(false);
-    expect(isAppUpdate({ app: "0.1.12", server: "unknown" })).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 /**
  * Release versions of the server and the Android app, which are released together under one
  * number (`0.1.12`, `0.2.0-rc.1`). The app follows the server it talks to: a server newer than
- * the app offers its own release to install.
+ * the app offers its own release to install, an app newer than its server offers nothing.
  */
 
 /** A version split into its numbers and its prerelease identifiers (empty for a release). */
@@ -56,12 +56,3 @@ export const compareVersions = (a: string, b: string): number | undefined => {
   }
   return Math.sign(left.pre.length - right.pre.length);
 };
-
-/**
- * Whether the server's release should replace the app: only when the server is newer. An app
- * newer than its server, or a version either side cannot read, offers nothing.
- */
-export const isAppUpdate = (input: {
-  readonly app: string;
-  readonly server: string;
-}): boolean => (compareVersions(input.server, input.app) ?? 0) > 0;

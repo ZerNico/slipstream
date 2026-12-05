@@ -341,7 +341,9 @@ describe("system", () => {
   });
 
   it("takes the app release from the configured base URL", () => {
-    expect(appRelease({ appReleaseBaseUrl: "https://example.test/tv/releases" }, "0.2.0-rc.1")).toEqual({
+    expect(
+      appRelease({ appReleaseBaseUrl: "https://example.test/tv/releases" }, "0.2.0-rc.1"),
+    ).toEqual({
       version: "0.2.0-rc.1",
       apkUrl: "https://example.test/tv/releases/v0.2.0-rc.1/slipstream-0.2.0-rc.1.apk",
       checksumsUrl: "https://example.test/tv/releases/v0.2.0-rc.1/SHA256SUMS.txt",
