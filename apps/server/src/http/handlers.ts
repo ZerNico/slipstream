@@ -12,7 +12,7 @@ import { Auth } from "../auth/service.ts";
 import { Captures } from "../captures/service.ts";
 import { Channels } from "../channels/service.ts";
 import { Collections } from "../collections/service.ts";
-import { appRelease, ServerConfig } from "../config.ts";
+import { ServerConfig } from "../config.ts";
 import { Db } from "../db/client.ts";
 import { EventBus } from "../events.ts";
 import { sessionEvents } from "../household/events.ts";
@@ -28,6 +28,7 @@ import { OnlineArtwork } from "../artwork/online-artwork.ts";
 import { Settings } from "../settings/service.ts";
 import { Sources } from "../sources/service.ts";
 import { Streams } from "../streams/service.ts";
+import { clientRelease } from "../system/release.ts";
 import { serverVersion, SystemInfoService } from "../system/service.ts";
 import {
   clearSessionCookies,
@@ -53,10 +54,10 @@ const SystemHandlers = HttpApiBuilder.group(SlipstreamApi, "system", (handlers) 
     const auth = yield* Auth;
     const { read } = yield* Db;
     const config = yield* ServerConfig;
-    const release = appRelease(config, serverVersion());
+    const release = clientRelease(config, serverVersion());
     return handlers.handleAll({
       health: () => Effect.succeed({ status: "ok" as const }),
-      appRelease: () => Effect.succeed(release),
+      clientRelease: () => Effect.succeed(release),
       info: () => system.info,
       // The stream follows the sign-in the middleware resolved: fresh role and access per
       // event, and it ends with it.

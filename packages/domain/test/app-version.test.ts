@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareVersions } from "../src/app-version.ts";
+import { compareVersions, updateNeed } from "../src/app-version.ts";
 
 describe("compareVersions", () => {
   it("compares numbers numerically, not as text", () => {
@@ -29,5 +29,29 @@ describe("compareVersions", () => {
     expect(compareVersions("unknown", "0.1.12")).toBeUndefined();
     expect(compareVersions("0.1", "0.1.12")).toBeUndefined();
     expect(compareVersions("0.1.12", "")).toBeUndefined();
+  });
+});
+
+describe("updateNeed", () => {
+  const release = { version: "0.3.0", minimumVersion: "0.2.0" };
+
+  it("requires an update below the oldest version the server serves", () => {
+    expect(updateNeed("0.1.12", release)).toBe("Required");
+    expect(updateNeed("0.2.0-rc.1", release)).toBe("Required");
+  });
+
+  it("offers one between that and the server's version", () => {
+    expect(updateNeed("0.2.0", release)).toBe("Available");
+    expect(updateNeed("0.2.9", release)).toBe("Available");
+  });
+
+  it("offers nothing at the server's version or past it", () => {
+    expect(updateNeed("0.3.0", release)).toBe("Current");
+    expect(updateNeed("0.4.0", release)).toBe("ClientNewer");
+  });
+
+  it("knows nothing when a version cannot be read", () => {
+    expect(updateNeed("dev", release)).toBe("Unknown");
+    expect(updateNeed("0.3.0", { version: "0.3.0", minimumVersion: "?" })).toBe("Unknown");
   });
 });

@@ -1,7 +1,8 @@
 /**
- * Release versions of the server and the Android app, which are released together under one
- * number (`0.1.12`, `0.2.0-rc.1`). The app follows the server it talks to: a server newer than
- * the app offers its own release to install, an app newer than its server offers nothing.
+ * Release versions of the server and its clients, which are released together under one number
+ * (`0.1.12`, `0.2.0-rc.1`). A client follows the server it talks to: a server newer than the
+ * client offers its release, and a client older than the oldest version the server still serves
+ * has to update; a client newer than its server is offered nothing.
  */
 
 /** A version split into its numbers and its prerelease identifiers (empty for a release). */
@@ -55,4 +56,24 @@ export const compareVersions = (a: string, b: string): number | undefined => {
     if (order !== 0) return order;
   }
   return Math.sign(left.pre.length - right.pre.length);
+};
+
+/**
+ * What a client of `client` version needs, given its server's release: `Required` below the
+ * oldest version the server serves, `Available` below the server's version, `Current` at it,
+ * `ClientNewer` past it; `Unknown` when a version cannot be read.
+ */
+export type UpdateNeed = "Required" | "Available" | "Current" | "ClientNewer" | "Unknown";
+
+/** {@link UpdateNeed} of a client against its server's `version` and `minimumVersion`. */
+export const updateNeed = (
+  client: string,
+  release: { readonly version: string; readonly minimumVersion: string },
+): UpdateNeed => {
+  const toServer = compareVersions(client, release.version);
+  const toMinimum = compareVersions(client, release.minimumVersion);
+  if (toServer === undefined || toMinimum === undefined) return "Unknown";
+  if (toMinimum < 0) return "Required";
+  if (toServer < 0) return "Available";
+  return toServer === 0 ? "Current" : "ClientNewer";
 };

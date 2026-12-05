@@ -8,37 +8,79 @@ import {
   problemFrom,
   problemText,
   progressText,
+  promptsByItself,
   readRelease,
   RECHECK_MS,
 } from "./release.ts";
 
 afterEach(() => setLocale("en"));
 
-const release = {
+const base = "https://github.com/ZerNico/slipstream/releases/download/v0.1.13";
+const apk = { url: `${base}/slipstream-0.1.13.apk`, checksumsUrl: `${base}/SHA256SUMS.txt` };
+const answer = {
   version: "0.1.13",
-  apkUrl: "https://github.com/ZerNico/slipstream/releases/download/v0.1.13/slipstream-0.1.13.apk",
-  checksumsUrl: "https://github.com/ZerNico/slipstream/releases/download/v0.1.13/SHA256SUMS.txt",
+  minimumVersion: "0.1.12",
+  downloads: [{ platform: "android", format: "apk", ...apk }],
 };
+const release = { version: "0.1.13", minimumVersion: "0.1.12", apk };
 
 const hash = "a".repeat(40) + "0123456789ABCDEF01234567";
 
 describe("readRelease", () => {
-  it("reads the three fields and ignores what a newer server adds", () => {
-    expect(readRelease({ ...release, notes: "New", minimumApp: "0.1.0" })).toEqual(release);
+  it("reads the versions and the Android APK, ignoring what a newer server adds", () => {
+    expect(readRelease({ ...answer, notes: "New" })).toEqual(release);
   });
 
-  it("refuses an answer without them", () => {
-    expect(() => readRelease({ version: "0.1.13" })).toThrow(/apkUrl/u);
+  it("picks the Android APK among downloads it does not know or cannot read", () => {
+    const downloads = [
+      { platform: "ios", format: "store", url: "https://apps.example/slipstream" },
+      { platform: "android", format: "aab", url: `${base}/slipstream.aab` },
+      { platform: "android", format: "apk", url: 42 },
+      { platform: "android", format: "apk", ...apk, signedBy: "release" },
+    ];
+    expect(readRelease({ ...answer, downloads })).toEqual(release);
+  });
+
+  it("reads a release without an APK, or one without checksums", () => {
+    expect(readRelease({ ...answer, downloads: [] }).apk).toBeUndefined();
+    expect(
+      readRelease({ ...answer, downloads: [{ platform: "android", format: "apk", url: apk.url }] })
+        .apk,
+    ).toEqual({ url: apk.url, checksumsUrl: undefined });
+  });
+
+  it("refuses an answer without the versions", () => {
+    expect(() => readRelease({ version: "0.1.13", downloads: [] })).toThrow(/minimumVersion/u);
     expect(() => readRelease("0.1.13")).toThrow(/Expected/u);
   });
 });
 
 describe("checkResult", () => {
-  it("offers a newer server's release, and nothing otherwise", () => {
-    expect(checkResult(release, "0.1.12")).toEqual({ _tag: "Update", release });
+  it("offers a newer server's release, required below its minimum, and nothing otherwise", () => {
+    expect(checkResult(release, "0.1.12")).toEqual({ _tag: "Update", release, required: false });
+    expect(checkResult(release, "0.1.11")).toEqual({ _tag: "Update", release, required: true });
     expect(checkResult(release, "0.1.13")).toEqual({ _tag: "Current" });
     expect(checkResult(release, "0.2.0")).toEqual({ _tag: "AppNewer", server: "0.1.13" });
     expect(checkResult({ ...release, version: "unknown" }, "0.1.12")).toEqual({ _tag: "Unknown" });
+  });
+});
+
+describe("promptsByItself", () => {
+  const available = { release, required: false };
+  const none = new Set<string>();
+
+  it("always opens for a required update, wherever the app comes from", () => {
+    expect(promptsByItself({ release, required: true }, false, none)).toBe(true);
+    expect(promptsByItself({ release, required: true }, true, new Set(["0.1.13"]))).toBe(true);
+  });
+
+  it("opens for an available one only where the app installs it and it was not put off", () => {
+    expect(promptsByItself(available, true, none)).toBe(true);
+    expect(promptsByItself(available, false, none)).toBe(false);
+    expect(promptsByItself(available, true, new Set(["0.1.13"]))).toBe(false);
+    expect(
+      promptsByItself({ release: { ...release, apk: undefined }, required: false }, true, none),
+    ).toBe(false);
   });
 });
 
@@ -63,7 +105,7 @@ describe("checksumFor", () => {
 
 describe("apkFileName", () => {
   it("takes the last part of the URL", () => {
-    expect(apkFileName(release.apkUrl)).toBe("slipstream-0.1.13.apk");
+    expect(apkFileName(apk.url)).toBe("slipstream-0.1.13.apk");
     expect(apkFileName("https://example.test/a/slipstream-0.2.0-rc.1.apk?x=1")).toBe(
       "slipstream-0.2.0-rc.1.apk",
     );

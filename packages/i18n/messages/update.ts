@@ -1,6 +1,6 @@
 /**
- * Messages for updating the Android app to the release its server names: the prompt, its
- * progress and problems, and Settings' check. English is the source; German follows each key.
+ * Messages for updating the Android app to the release its server names: the prompt (an update
+ * available or required), its progress and problems, and Settings' check. English is the source; German follows each key.
  */
 import type { Formatters } from "../src/format.ts";
 import { defineArea } from "./area.ts";
@@ -12,9 +12,15 @@ export const update = defineArea({
   en: {
     update_title: "Update available",
     update_text: (p: { version: string; current: string }) =>
-      `Your server runs Slipstream ${p.version}; this app is ${p.current}. Update the app so it keeps working with the server.`,
+      `Your server runs Slipstream ${p.version}; this app is ${p.current}.`,
+    update_required_title: "Update required",
+    update_required_text: (p: { version: string; current: string }) =>
+      `Your server runs Slipstream ${p.version} and no longer works with this app (${p.current}). Update the app to keep watching.`,
+    update_manual_text: (p: { version: string }) =>
+      `Install Slipstream ${p.version} from where you got this app.`,
     update_action: "Update",
     update_later: "Later",
+    update_not_now: "Not now",
     update_cancel: "Cancel download",
     update_retry: "Try again",
     update_downloading: (p: { percent: number }, f: F) => `Downloading… ${f.number(p.percent)} %`,
@@ -52,9 +58,15 @@ export const update = defineArea({
   de: {
     update_title: "Update verfügbar",
     update_text: (p) =>
-      `Auf deinem Server läuft Slipstream ${p.version}, diese App ist ${p.current}. Aktualisiere die App, damit sie weiter mit dem Server funktioniert.`,
+      `Auf deinem Server läuft Slipstream ${p.version}, diese App ist ${p.current}.`,
+    update_required_title: "Update nötig",
+    update_required_text: (p) =>
+      `Auf deinem Server läuft Slipstream ${p.version}, der mit dieser App (${p.current}) nicht mehr funktioniert. Aktualisiere die App, um weiterzuschauen.`,
+    update_manual_text: (p) =>
+      `Installiere Slipstream ${p.version} von dort, wo du diese App herhast.`,
     update_action: "Aktualisieren",
     update_later: "Später",
+    update_not_now: "Nicht jetzt",
     update_cancel: "Download abbrechen",
     update_retry: "Erneut versuchen",
     update_downloading: (p, f) => `Wird geladen… ${f.number(p.percent)} %`,
@@ -88,6 +100,8 @@ export const update = defineArea({
   },
   samples: {
     update_text: { version: "0.1.13", current: "0.1.12" },
+    update_required_text: { version: "0.2.0", current: "0.1.12" },
+    update_manual_text: { version: "0.1.13" },
     update_downloading: { percent: 42 },
     update_downloading_size: { megabytes: 37 },
     update_failed_install: { reason: "INSTALL_FAILED_INVALID_APK" },

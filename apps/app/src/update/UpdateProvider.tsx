@@ -1,9 +1,9 @@
-import type { AppRelease } from "@slipstream/api";
 import { m } from "@slipstream/i18n";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { useSession } from "../session/session-context.ts";
 import { useToast } from "../ui/toast.ts";
+import { distribution } from "./distribution.ts";
 import { appVersion, nativeUpdater } from "./native-updater.ts";
 import {
   apkFileName,
@@ -13,24 +13,33 @@ import {
   fetchChecksums,
   fetchRelease,
   problemFrom,
+  promptsByItself,
+  type Release,
   type UpdateProblem,
 } from "./release.ts";
 import { type UpdatePhase, UpdateSheet } from "./UpdateSheet.tsx";
 import { type AppUpdates, UpdatesContext } from "./update-context.ts";
 
-/** The prompt on screen: which release, and how far updating to it has come. */
+/** The prompt on screen: which release, whether this app must update, and how far it has come. */
 interface Prompt {
-  readonly release: AppRelease;
+  readonly release: Release;
+  readonly required: boolean;
   readonly phase: UpdatePhase;
 }
+
+/** Whether this build installs updates itself: a sideloaded APK with the updater module. */
+const canSelfUpdate = distribution === "sideload" && nativeUpdater !== undefined;
 
 /**
  * Keeps the app on its server's version. Once a server is chosen (before sign-in too, so an app
  * the server's API has outgrown still finds its way) and whenever the app comes back to the
- * foreground (at most every half hour), it asks the server which release goes with it; a newer
- * one is offered in a sheet. Update downloads the APK, checks its SHA-256 against the release's
- * checksums and hands it to Android to install over this app; Later leaves it until the next
- * start. Development builds only check from Settings.
+ * foreground (at most every half hour), it asks the server which release goes with it.
+ *
+ * An app older than the oldest version the server serves is told it has to update, every time;
+ * a newer release otherwise is offered once per start, and only where the app installs it itself.
+ * Update downloads the APK, checks its SHA-256 against the release's checksums and hands it to
+ * Android to install over this app. A store build, or a release without an APK, only says which
+ * version to install. Development builds only check from Settings.
  */
 export const UpdateProvider = ({ children }: { readonly children: ReactNode }) => {
   const session = useSession();
@@ -43,7 +52,7 @@ export const UpdateProvider = ({ children }: { readonly children: ReactNode }) =
   useEffect(() => {
     promptRef.current = prompt;
   }, [prompt]);
-  /** Versions Later was pressed for, until the next start. */
+  /** Versions Later was pressed for, until the next start (never a required one). */
   const dismissed = useRef(new Set<string>());
   /** Verified downloads by version, so a retry after a refused install skips the download. */
   const downloaded = useRef(new Map<string, string>());
@@ -64,8 +73,8 @@ export const UpdateProvider = ({ children }: { readonly children: ReactNode }) =
       switch (result._tag) {
         case "Update":
           if (promptRef.current !== undefined) return;
-          if (!manual && dismissed.current.has(release.version)) return;
-          setPrompt({ release, phase: { _tag: "Offer" } });
+          if (!manual && !promptsByItself(result, canSelfUpdate, dismissed.current)) return;
+          setPrompt({ release, required: result.required, phase: { _tag: "Offer" } });
           return;
         case "Current":
           if (manual) toast({ text: m.update_up_to_date({ version }) });
@@ -83,13 +92,13 @@ export const UpdateProvider = ({ children }: { readonly children: ReactNode }) =
 
   // On start and on another server; development builds are installed by hand.
   useEffect(() => {
-    if (__DEV__ || nativeUpdater === undefined || serverUrl === undefined) return;
+    if (__DEV__ || serverUrl === undefined) return;
     void check(false);
   }, [serverUrl, check]);
 
   // Back in the foreground: ask again now and then (a server may have been updated meanwhile).
   useEffect(() => {
-    if (__DEV__ || nativeUpdater === undefined) return;
+    if (__DEV__) return;
     const subscription = AppState.addEventListener("change", (status) => {
       if (status === "active" && dueForCheck(lastCheck.current, Date.now())) void check(false);
     });
@@ -118,25 +127,30 @@ export const UpdateProvider = ({ children }: { readonly children: ReactNode }) =
   }, []);
 
   const start = useCallback(
-    async (release: AppRelease) => {
+    async (release: Release) => {
       const token = generation.current;
       const setPhase = phaseFor(token);
       const fail = (problem: UpdateProblem) => setPhase({ _tag: "Failed", problem });
       const native = nativeUpdater;
-      if (native === undefined) {
+      const apk = release.apk;
+      if (native === undefined || !canSelfUpdate || apk === undefined) {
         fail({ _tag: "Unavailable" });
         return;
       }
       try {
         let path = downloaded.current.get(release.version);
         if (path === undefined) {
+          if (apk.checksumsUrl === undefined) {
+            fail({ _tag: "NoChecksum" });
+            return;
+          }
           setPhase({ _tag: "Preparing" });
-          const sums = await fetchChecksums(release).catch(() => undefined);
+          const sums = await fetchChecksums(apk.checksumsUrl).catch(() => undefined);
           if (sums === undefined) {
             fail({ _tag: "Download" });
             return;
           }
-          const fileName = apkFileName(release.apkUrl);
+          const fileName = apkFileName(apk.url);
           const sha256 = checksumFor(sums, fileName);
           if (sha256 === undefined) {
             fail({ _tag: "NoChecksum" });
@@ -153,7 +167,7 @@ export const UpdateProvider = ({ children }: { readonly children: ReactNode }) =
             }),
           );
           try {
-            path = await native.download(release.apkUrl, sha256, fileName);
+            path = await native.download(apk.url, sha256, fileName);
           } finally {
             subscription.remove();
           }
@@ -187,7 +201,7 @@ export const UpdateProvider = ({ children }: { readonly children: ReactNode }) =
     if (current.phase._tag === "Preparing" || current.phase._tag === "Downloading") {
       nativeUpdater?.cancelDownload();
     }
-    dismissed.current.add(current.release.version);
+    if (!current.required) dismissed.current.add(current.release.version);
     generation.current += 1;
     setPrompt(undefined);
   }, []);
@@ -218,6 +232,8 @@ export const UpdateProvider = ({ children }: { readonly children: ReactNode }) =
         <UpdateSheet
           version={prompt.release.version}
           current={version}
+          required={prompt.required}
+          canDownload={canSelfUpdate && prompt.release.apk !== undefined}
           phase={prompt.phase}
           onUpdate={() => void start(prompt.release)}
           onOpenSettings={openSettings}

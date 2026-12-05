@@ -52,7 +52,7 @@ describe("openapi.json", () => {
     }
   });
 
-  it("requires authentication everywhere except health, the app release, setup, login, device codes and invites", () => {
+  it("requires authentication everywhere except health, the client release, setup, login, device codes and invites", () => {
     const publicOperations: Array<string> = [];
     for (const [path, item] of Object.entries(spec.paths)) {
       for (const [method, operation] of Object.entries(item)) {
@@ -66,8 +66,8 @@ describe("openapi.json", () => {
       }
     }
     assert.deepStrictEqual(publicOperations.toSorted(), [
-      "GET /api/app/release",
       "GET /api/auth/setup",
+      "GET /api/clients/release",
       "GET /api/health",
       "POST /api/auth/device-code",
       "POST /api/auth/device-code/token",

@@ -80,6 +80,9 @@
     },
     "updates": {
       "enabled": false
+    },
+    "extra": {
+      "distribution": "sideload"
     }
   }
 }

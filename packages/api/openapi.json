@@ -32,21 +32,21 @@
         }
       }
     },
-    "/api/app/release": {
+    "/api/clients/release": {
       "get": {
         "tags": [
           "System"
         ],
-        "operationId": "system.appRelease",
+        "operationId": "system.clientRelease",
         "parameters": [],
         "security": [],
         "responses": {
           "200": {
-            "description": "AppRelease",
+            "description": "ClientRelease",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AppRelease"
+                  "$ref": "#/components/schemas/ClientRelease"
                 }
               }
             }
@@ -15158,13 +15158,39 @@
         ],
         "additionalProperties": false
       },
-      "AppRelease": {
+      "ClientRelease": {
         "type": "object",
         "properties": {
           "version": {
             "type": "string"
           },
-          "apkUrl": {
+          "minimumVersion": {
+            "type": "string"
+          },
+          "downloads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientDownload"
+            }
+          }
+        },
+        "required": [
+          "version",
+          "minimumVersion",
+          "downloads"
+        ],
+        "additionalProperties": false
+      },
+      "ClientDownload": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "url": {
             "type": "string"
           },
           "checksumsUrl": {
@@ -15172,9 +15198,9 @@
           }
         },
         "required": [
-          "version",
-          "apkUrl",
-          "checksumsUrl"
+          "platform",
+          "format",
+          "url"
         ],
         "additionalProperties": false
       },

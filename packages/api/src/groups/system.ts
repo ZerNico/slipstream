@@ -90,30 +90,54 @@ export const HealthStatus = Schema.Struct({ status: Schema.Literal("ok") }).anno
 export type HealthStatus = typeof HealthStatus.Type;
 
 /**
- * The Android app release that goes with this server: the server's own version, where its APK
- * is and the checksums file that lists the APK's SHA-256 (`sha256sum` format). The app updates
- * itself to it when the server is newer.
- *
- * Deliberately stable: an app of any version must read it, also one too old or too new for the
- * rest of the API. Fields are only ever added; readers ignore the ones they do not know.
+ * The oldest client version this server's API still serves. Clients (the Android app today) are
+ * released together with the server under one version; bump this to the release that introduces
+ * a change older clients cannot handle (a field they require is gone, an answer changed shape).
+ * Additive changes leave it alone.
  */
-export const AppRelease = Schema.Struct({
-  /** The server's version, which is also the app's it goes with (`0.1.12`). */
-  version: Schema.String,
-  /** The release APK, `slipstream-<version>.apk`. */
-  apkUrl: Schema.String,
-  /** `SHA256SUMS.txt` of the release, a line `<hex>  slipstream-<version>.apk` among others. */
-  checksumsUrl: Schema.String,
-}).annotate({ identifier: "AppRelease" });
-export type AppRelease = typeof AppRelease.Type;
+export const MINIMUM_CLIENT_VERSION = "0.1.12";
 
-/** System: health probe and app release (public), system info and the live event stream. */
+/**
+ * One way to get a client of a release: for which `platform` (`android`) in which `format`
+ * (`apk`), from where, and the checksums file listing its SHA-256 (`sha256sum` format) when the
+ * client may install it itself. Platforms and formats are open strings, so a client reads lists
+ * naming ones it does not know yet and picks the entry it can use.
+ */
+export const ClientDownload = Schema.Struct({
+  platform: Schema.String,
+  format: Schema.String,
+  url: Schema.String,
+  checksumsUrl: Schema.optionalKey(Schema.String),
+}).annotate({ identifier: "ClientDownload" });
+export type ClientDownload = typeof ClientDownload.Type;
+
+/**
+ * The client release that goes with this server: the server's version (the one its clients
+ * should run), the oldest client version it still serves (`MINIMUM_CLIENT_VERSION`; older ones
+ * must update first) and where to download the release for each platform it is built for. A
+ * client older than `version` may update; one older than `minimumVersion` has to. Clients
+ * installed from a store update there and only read the versions.
+ *
+ * Deliberately stable: a client of any version must read it, also one too old or too new for
+ * the rest of the API. Fields are only ever added; readers ignore the ones they do not know.
+ */
+export const ClientRelease = Schema.Struct({
+  /** The server's version, which is also its clients' (`0.1.13`). */
+  version: Schema.String,
+  /** The oldest client version the API still serves. */
+  minimumVersion: Schema.String,
+  /** The release's downloads, one per platform and format. */
+  downloads: Schema.Array(ClientDownload),
+}).annotate({ identifier: "ClientRelease" });
+export type ClientRelease = typeof ClientRelease.Type;
+
+/** System: health probe and client release (public), system info and the live event stream. */
 export class SystemGroup extends HttpApiGroup.make("system")
   .add(
     HttpApiEndpoint.get("health", "/health", {
       success: HealthStatus,
     }),
-    HttpApiEndpoint.get("appRelease", "/app/release", { success: AppRelease }),
+    HttpApiEndpoint.get("clientRelease", "/clients/release", { success: ClientRelease }),
     HttpApiEndpoint.get("info", "/system", { success: SystemInfo }).middleware(Authentication),
     HttpApiEndpoint.get("events", "/events", {
       success: HttpApiSchema.StreamSse({ data: ServerEvent, keepAlive: "30 seconds" }),

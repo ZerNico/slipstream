@@ -39,13 +39,18 @@ const ProgressBar = ({ share }: { readonly share: number | undefined }) => {
 
 /**
  * The update prompt, a sheet on phones and TV alike: which release the server has and which
- * this app is, then Update and Later. While it updates, the sheet says how far it has come
+ * this app is (and, when `required`, that the app no longer works with the server until it is
+ * updated), then Update and Later. While it updates, the sheet says how far it has come
  * (download progress, Android's permission, its confirmation) and, when something fails, what
- * went wrong with Try again. Later (or Back) closes it and cancels a running download.
+ * went wrong with Try again. Later (or Back) closes it and cancels a running download. Where the
+ * app cannot install the release itself (`canDownload` false), it says which version to install
+ * and offers Close.
  */
 export const UpdateSheet = ({
   version,
   current,
+  required,
+  canDownload,
   phase,
   onUpdate,
   onOpenSettings,
@@ -53,6 +58,8 @@ export const UpdateSheet = ({
 }: {
   readonly version: string;
   readonly current: string;
+  readonly required: boolean;
+  readonly canDownload: boolean;
   readonly phase: UpdatePhase;
   readonly onUpdate: () => void;
   readonly onOpenSettings: () => void;
@@ -87,11 +94,35 @@ export const UpdateSheet = ({
     }
   })();
   const busy = phase._tag === "Preparing" || phase._tag === "Downloading";
+  const title = required ? m.update_required_title() : m.update_title();
+  if (!canDownload) {
+    return (
+      <Sheet label={title} onClose={onLater}>
+        <View style={{ gap: 0.6 * em }}>
+          <SheetTitle>{title}</SheetTitle>
+          {line(
+            required
+              ? m.update_required_text({ version, current })
+              : m.update_text({ version, current }),
+          )}
+          {line(m.update_manual_text({ version }), colors.fg)}
+        </View>
+        <View style={{ gap: 0.2 * em, marginTop: 0.6 * em }}>
+          <OptionRow icon="check" title={m.action_close()} preferredFocus onPress={onLater} />
+        </View>
+      </Sheet>
+    );
+  }
+  const putOff = busy ? m.update_cancel() : required ? m.update_not_now() : m.update_later();
   return (
-    <Sheet label={m.update_title()} onClose={onLater}>
+    <Sheet label={title} onClose={onLater}>
       <View style={{ gap: 0.6 * em }}>
-        <SheetTitle>{m.update_title()}</SheetTitle>
-        {line(m.update_text({ version, current }))}
+        <SheetTitle>{title}</SheetTitle>
+        {line(
+          required
+            ? m.update_required_text({ version, current })
+            : m.update_text({ version, current }),
+        )}
         {status}
       </View>
       <View style={{ gap: 0.2 * em, marginTop: 0.6 * em }}>
@@ -111,7 +142,7 @@ export const UpdateSheet = ({
         ) : null}
         <OptionRow
           icon="clock"
-          title={busy ? m.update_cancel() : m.update_later()}
+          title={putOff}
           preferredFocus={busy || phase._tag === "Installing"}
           onPress={onLater}
         />
